@@ -96,6 +96,8 @@ export interface KingdomAudioLike {
   sequence(keys: readonly string[], gapMs?: number, onEnd?: (finished: boolean) => void): boolean;
   play(sound: string): boolean;
   hush(): void;
+  /** Cut the voice only; a sounding effect plays out. */
+  cut?(): void;
   busy(): boolean;
   has(key: string): boolean;
   whenReady?(fn: () => void): () => void;
@@ -111,7 +113,8 @@ export function gameAudioFrom(a: KingdomAudioLike): GameAudio {
     effect: (name) => {
       a.play(name);
     },
-    hush: () => a.hush(),
+    // A game hushes only its own speech: a tick or chime already sounding (the games room's tower chime, a tap) plays out.
+    hush: () => (a.cut ? a.cut() : a.hush()),
     busy: () => a.busy(),
     has: (key) => a.has(key),
   };

@@ -805,7 +805,10 @@ describe('the game narration contract (game: clips may not be recorded yet)', ()
     expect([audio.busy?.(), audio.has('game:word.fox'), audio.has('game:word.box')]).toEqual([true, true, false]);
     audio.whenReady?.(() => undefined);
     expect(ready).toHaveLength(1);
-    expect(gameAudioFrom({ sequence: () => true, play: () => true, hush: () => undefined, busy: () => false, has: () => true }).whenReady).toBeUndefined();
+    expect(gameAudioFrom({ sequence: () => true, play: () => true, hush: () => undefined, busy: () => false, has: () => true }).whenReady).toBeUndefined();    // With the player's voice-only cut, a game's hush leaves a sounding effect (the tower's chime, a tick) to play out.
+    const cuts: string[] = [];
+    gameAudioFrom({ sequence: () => true, play: () => true, hush: () => { cuts.push('hush'); }, cut: () => { cuts.push('cut'); }, busy: () => false, has: () => true }).hush();
+    expect(cuts).toEqual(['cut']);
   });
 });
 

@@ -219,7 +219,7 @@ export function KingdomApp({ onExit, learnerId = DEFAULT_KINGDOM_LEARNER }: { on
     </View> : <View style={s.center}><MagicIcon kind="star" size={90} /><Text style={s.heading}>{W.loading}</Text></View>}
     {(v.error || loadError) ? <View style={[s.scrim,{zIndex:100}]} accessibilityViewIsModal><View style={s.dialog}><Text style={s.guideTitle}>{W.saveError}</Text><Button text={W.retrySave} onPress={retry} /></View></View> : null}
     {dialog === 'dress' && director ? <WardrobeScreen v={v} director={director} width={width} height={height} still={still} close={() => setDialog(null)} say={say}/> : null}
-    {giftOpen ? <GiftDialog gifts={v.newGifts} still={still} width={width} hearLabel={W.hearGift} onHear={sayGift} onOpen={() => { void hush(); director?.dismissGifts(); setDialog('dress'); }} onKeep={() => { void hush(); director?.dismissGifts(); }} /> : null}
+    {giftOpen ? <GiftDialog gifts={v.newGifts} still={still} width={width} hearLabel={W.hearGift} onHear={sayGift} onOpen={() => { effects.current?.cut(); director?.dismissGifts(); setDialog('dress'); }} onKeep={() => { effects.current?.cut(); director?.dismissGifts(); }} /> : null}
     {dialog && dialog !== 'dress' ? <View style={s.scrim} accessibilityViewIsModal><View style={s.dialog}>
       <MagicIcon kind="crown" size={66} />
       <Text style={s.heading}>{dialog === 'restart' ? W.restart : W.settings}</Text>

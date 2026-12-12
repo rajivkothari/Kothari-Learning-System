@@ -10,29 +10,30 @@
 //             the quest: seconds, seconds of listening before she can act on each turn, any clip cut.
 //   masher    taps the first tappable thing the instant it is tappable and never listens (and keeps tapping a
 //             held choice while nothing is tappable). Per game: seconds, taps, misses, clips started and
-//             finished, and whether a committed answer ever came while an ask was still being said.
-//   explorer  the crown (a quick tap, a two-second hold), presses of 80 ms to 3.5 s, taps on a choice, the
-//             star and Help during a first telling (a rhyme ask, and two seconds into a story), the ear during
-//             and after a telling, a drag of a picture, forty idle seconds (reminders against the end of
-//             speech, and the ear's nudge after the last), two misses then SHOW ME, leaving mid-item and
+//             finished, and whether an answer was ever recorded while the game held the choices for what
+//             must be heard (D236: the word on chests, claps and letters; a rhyme's ask; a story and its question).
+//   explorer  the crown (a quick tap, a two-second hold), presses of 80 ms to 3.5 s, taps on a choice and Help
+//             during a first telling (a rhyme ask, and two seconds into a story), the ear during
+//             and after a telling, a drag of a picture, forty idle seconds (one reminder against the end of
+//             speech, then the ear's silent nudge, D237), two misses then SHOW ME, leaving mid-item and
 //             coming back, the toy six times, NEXT twice, and the gift dialog's line.
 //             Then the fixes of 2026-11-21, each from the games room: Help double-tapped in Chests (one rung, the
-//             clue not cut, the record says clue); how to play interrupted by a tap (the picture is picked up); a
+//             clue not cut, the record says clue); how to play is never said (D237); a
 //             held tap answered by the Listen first badge; a story's pages lighting; the right letter
-//             double-tapped in Bowling (no roll, "Now roll the ball" not cut); the star double-tapped (the
-//             celebration not skipped); the story's answer printed under its own picture; the printed line in
+//             double-tapped in Bowling (no roll, "Now roll the ball" not cut); a picture double-tapped 150 ms
+//             apart (lifted, not answered, D235); the story's answer printed under its own picture; the printed line in
 //             the reading typeface; SHOW ME's gold tick; a reload on the end screen (the end screen again); More
 //             games double-tapped (no game opens).
 //             Round two (D216): a story's sentence shows its own picture while it is told; the book tells the whole
-//             story again and records nothing; how to play stops following the ask once interrupted twice; Help's
+//             story again and records nothing; Help's
 //             bulb is lit and the Listen first badge shows while a rung is said. The listener checks that a story
 //             already told in the game holds only for its question when it comes round again.
 // With KP_SOUND=off nobody can play: the run checks that instead (every card held with the speaker-with-a-line
 // picture, the crown answering a tap on a held card, nothing starts, nothing is recorded; then, with sound on, a game is opened, Sound is switched off in
 // the middle of its ask, the game pauses to the same picture, and the ask is said again when sound is back).
 // It fails (exit 1) on: a press of up to 2900 ms that does not activate; a first telling cut by a tap on a
-// choice, the star or Help; a reminder (any speech no touch asked for) that starts while a clip is playing; a
-// masher answer committed while an ask is still being said; a game or quest a persona cannot finish; a gift
+// choice or Help; a reminder (any speech no touch asked for) that starts while a clip is playing; a
+// masher answer recorded while the choices were held; how to play said at all; a game or quest a persona cannot finish; a gift
 // line not heard to its end; a clip the page could not play (refused); a tap's tick cut short; any of the
 // checks above; a page error.
 // Answers come from content/themes/magical-kingdom/learning.json (never from the page, which never shows
@@ -68,8 +69,9 @@ const GAME_LIMIT_MS = 6 * 60_000;
 const ITEMS = new Map(JSON.parse(fs.readFileSync(path.join(ROOT, 'content/themes/magical-kingdom/learning.json'), 'utf8')).pack.activities
   .flatMap((a) => a.params?.items ?? []).map((it) => [it.id, String(it.correct?.value ?? it.correct)]));
 const UI = JSON.parse(fs.readFileSync(path.join(ROOT, 'content/themes/magical-kingdom/ui.json'), 'utf8'));
-/** Clips that belong to an ask (what a child must hear before answering). How to play is a tail after the ask: a tap may interrupt it. */
+/** Clips that start an ask (the explorer waits for one to tap during it). */
 const ASK_CLIP = /line\.(rhyme|sort|hop)\.ask|^games-v2:q\.|^games-v2:story\.|line\.story\.intro|^narration-v1:/;
+/** The how-to line: kept in the pack, never said (D237). */
 const HOW_CLIP = /hearThenStar/;
 const TICK_CLIP = /^effects-v1:(place|remove)$/;
 
@@ -126,8 +128,10 @@ function instrument() {
   const touch = (type) => (e) => {
     const t = e.target && e.target.closest ? e.target.closest('[data-testid]') : null;
     const q = (id) => !!document.querySelector(`[data-testid="${id}"]`);
-    // What the touch could do: whether the control was held (aria-disabled), and whether a star or a printed word was up.
-    kp.touches.push({ t: performance.now(), type, id: t ? t.getAttribute('data-testid') : null, off: t ? t.getAttribute('aria-disabled') === 'true' : null, star: q('choice-star'), played: q('game-word') });
+    // What the touch could do: whether the control was held (aria-disabled), whether the game held the choices for what
+    // must be heard (the hold marker), which picture was lifted, and whether a printed word was up.
+    const lifted = document.querySelector('[data-testid^="choice-held-"]');
+    kp.touches.push({ t: performance.now(), type, id: t ? t.getAttribute('data-testid') : null, off: t ? t.getAttribute('aria-disabled') === 'true' : null, holding: q('choice-holding') || q('game-holding'), lifted: lifted ? lifted.getAttribute('data-testid').slice(12) : null, pickUp: !!document.querySelector('[data-testid^="choice-held"]'), played: q('game-word') });
   };
   document.addEventListener('touchstart', touch('start'), true);
   document.addEventListener('touchend', touch('end'), true);
@@ -288,6 +292,8 @@ async function startGame(c, game) {
 }
 
 const first = (s, prefix) => s.order.filter((id) => id.startsWith(prefix));
+// The choices that are not lifted: under D235 a tap on the lifted picture answers it.
+const unlifted = (s) => first(s, 'choice-option-').filter((id) => !s.ids[`choice-held-${id.slice(14)}`]);
 const itemOf = (s) => first(s, 'choice-item-')[0]?.slice(12) ?? null;
 const wordOf = (s) => first(s, 'game-picture-')[0]?.slice(13) ?? null;
 
@@ -334,18 +340,15 @@ async function listener(c) {
         }
         const item = itemOf(s);
         if (!item) { await sleep(150); continue; }
-        const can = await c.wait('a choice to be live', (x) => first(x, 'choice-option-').some((id) => !x.ids[id].off) && x, 90_000);
+        // D236: on rhymes and stories the pictures stay live (a tap lifts silently) while the ask holds the answer, so the
+        // time before she can answer runs until the hold ends (`choice-holding` gone) as well.
+        const can = await c.wait('a choice to be live', (x) => !x.ids['choice-holding'] && first(x, 'choice-option-').some((id) => !x.ids[id].off) && x, 90_000);
         await c.quiet();
         const clips = await c.clips();
         const ask = clips.find((k) => k.t0 >= turnAt);
         const right = ITEMS.get(item);
         res.turns.push({ item, listen: r1(can.t - turnAt), fromVoice: ask ? r1(can.t - ask.t0) : null });
-        await c.tap(`choice-option-${right}`);
-        if (s.ids['choice-star']) {
-          await c.wait('the picture picked up', (x) => x.ids[`choice-held-${right}`], 5_000);
-          await c.quiet();
-          await c.tap('choice-star');
-        }
+        await choose(c, right);
         await c.wait('the answer accepted', (x) => x.ids['choice-next'] || x.ids['choice-done'], 10_000);
       }
       await c.quiet();
@@ -400,7 +403,6 @@ async function masher(c) {
         if (s.ids['choice-done'] || s.ids['game-done']) break;
         const order = ['choice-next', 'game-next'];
         let pick = order.find(live);
-        if (!pick && live('choice-star') && first(s, 'choice-held-').some((id) => id !== 'choice-held')) pick = 'choice-star';
         if (!pick) pick = first(s, 'choice-option-').find(live) ?? first(s, 'game-target-').find(live);
         if (!pick && s.ids['game-lane'] && s.ids['game-word']) pick = 'game-lane';
         if (pick) { await c.tap(pick); await sleep(40); continue; }
@@ -424,10 +426,10 @@ async function masher(c) {
     }
     res.taps = c.taps - taps0;
   }
-  // Judge every answering touch against what was sounding: a touch that could commit an answer (a live chest,
-  // clap count or letter; the live star with a picture picked up) while an ask clip still played, or in the gap
-  // between two clips of one ask, came before the ask had finished. Misses are the records' wrong tries (one
-  // record an item, with the misses counted in it).
+  // Judge every recorded answer against the hold (D236): the touch that made it (the last live touch on a choice
+  // or letter before the record) must not have come while the game held the choices for what must be heard.
+  // A picture tapped during the hold lifts silently and is never an answer. Misses are the records' wrong tries
+  // (one record an item, with the misses counted in it).
   const clips = await c.clips();
   const touches = (await c.touches()).filter((t) => t.type === 'start');
   const origin = await c.page.evaluate(() => performance.timeOrigin);
@@ -442,21 +444,16 @@ async function masher(c) {
     res.clipsStarted = span.length;
     res.clipsFinished = span.filter((k) => k.how === 'ended').length;
     res.duringAsk = [];
-    const answering = touches.filter((t) => t.t >= res.startAt && t.t <= res.endAt && t.off === false
-      && ((t.id === 'choice-star') || (/^choice-option-/.test(t.id) && !t.star) || (/^game-target-/.test(t.id) && !t.played)));
+    // A touch that could answer: a live chest, clap count or letter, or a second tap on the picture already lifted.
+    const answering = touches.filter((t) => t.t >= res.startAt && t.t <= res.endAt + 500 && t.off === false
+      && ((/^choice-option-/.test(t.id) && (!t.pickUp || t.lifted === t.id.slice(14))) || (/^game-target-/.test(t.id) && !t.played)));
     res.answeringTouches = answering.length;
-    // A clip is part of an ask when it is an ask clip or runs straight on (under 900 ms) into one: the word
-    // before "Which letter does it start with?", the retry line before the ask again.
-    const ask = span.map((k) => ASK_CLIP.test(k.id));
-    // A tap's own tick is never part of an ask: it has its own channel and plays out under whatever answers the tap.
-    for (let i = span.length - 2; i >= 0; i--) if (!ask[i] && ask[i + 1] && !TICK_CLIP.test(span[i].id) && span[i].how === 'ended' && span[i + 1].t0 - span[i].t1 < 900) ask[i] = true;
-    for (const a of answering) {
-      const t = a.t;
-      const sounding = span.find((k, i) => ask[i] && k.t0 <= t && (k.t1 ?? Infinity) > t);
-      const gap = span.find((k, i) => ask[i] && k.how === 'ended' && k.t1 <= t && span[i + 1] && span[i + 1].t0 > t && span[i + 1].t0 - k.t1 < 900 && ask[i + 1]);
-      if (sounding || gap) res.duringAsk.push({ at: r1(t - res.startAt), clip: (sounding ?? gap).id, touch: a.id });
+    for (const a of mine) {
+      const at = a.at - origin;
+      const by = answering.filter((t) => t.t <= at + 50).at(-1);
+      if (by && by.holding) res.duringAsk.push({ at: r1(by.t - res.startAt), touch: by.id });
     }
-    if (res.duringAsk.length) fail(c.who, `${res.game}: ${res.duringAsk.length} answer(s) committed while an ask was being said (${res.duringAsk.map((d) => `${d.clip} at ${d.at} s`).join(', ')})`);
+    if (res.duringAsk.length) fail(c.who, `${res.game}: ${res.duringAsk.length} answer(s) recorded from a touch while the choices were held (${res.duringAsk.map((d) => `${d.touch} at ${d.at} s`).join(', ')})`);
     console.log(`  masher ${res.game}: ${res.seconds} s, ${res.taps} taps (${res.lockedTaps} on held choices), ${res.misses} misses, clips ${res.clipsFinished}/${res.clipsStarted} finished, answered during an ask: ${res.duringAsk.length}`);
   }
   return out;
@@ -493,7 +490,7 @@ async function explorer(c) {
     if (!held) fail(c.who, 'a 2.3 s hold on the crown did not open Comfort');
   });
 
-  // Rhymes: a tap on a choice, the star and Help during the first telling; then the presses; the drag; the ear;
+  // Rhymes: a tap on a choice and Help during the first telling; then the presses; the drag; the ear;
   // forty idle seconds; two misses then SHOW ME; the toy six times; NEXT twice; leaving mid-item and returning.
   await step('rhymeTelling', async () => {
     const t = await startGame(c, 'rhyme');
@@ -502,22 +499,26 @@ async function explorer(c) {
     const s = await c.state();
     const opts = first(s, 'choice-option-');
     const taps = [];
-    for (const id of [opts[0], 'choice-star', 'choice-help']) { taps.push({ id, off: s.ids[id]?.off ?? null }); await c.tap(id); await sleep(250); }
+    for (const id of [opts[0], 'choice-help']) { taps.push({ id, off: s.ids[id]?.off ?? null }); await c.tap(id); await sleep(250); }
     const how = await endOf(ask);
-    const telling = { game: 'rhyme', clip: ask.id, tapped: taps, how };
-    out.tellings.push(telling);
-    if (how !== 'ended') fail(c.who, `the first rhyme ask (${ask.id}) was ${how} by taps on a choice, the star and Help`);
+    // D236: the picture tapped during the ask lifts silently, and its word comes when the ask ends.
+    const word = await c.wait('the lifted word', async () => (await c.clips()).find((k) => k.t0 >= ask.t1 - 50 && k.id.endsWith(opts[0].slice(14))), 5_000).catch(() => null);
     const after = await c.state();
-    if (first(after, 'choice-held-').some((id) => id !== 'choice-held')) fail(c.who, 'a tap during the first telling picked a picture up');
+    const telling = { game: 'rhyme', clip: ask.id, tapped: taps, how, lifted: first(after, 'choice-held-').find((id) => id !== 'choice-held') ?? null, wordAfterAsk: word ? r1(word.t0 - ask.t1) : null };
+    out.tellings.push(telling);
+    if (how !== 'ended') fail(c.who, `the first rhyme ask (${ask.id}) was ${how} by taps on a choice and Help`);
+    if (telling.lifted !== `choice-held-${opts[0].slice(14)}`) fail(c.who, 'a tap during the first telling did not lift the picture');
+    if (!word) fail(c.who, 'the picture lifted during the ask did not say its word when the ask ended');
   });
 
   await step('presses', async () => {
     await c.quiet();
     await c.wait('choices live', (s) => first(s, 'choice-option-').every((id) => !s.ids[id].off));
     for (const [i, ms] of [80, 300, 450, 550, 700, 1000, 2000, 2900, 3500].entries()) {
+      // D235: a press on the lifted picture answers it, so each press goes to one that is not lifted.
       const s = await c.state();
-      const opts = first(s, 'choice-option-');
-      const id = opts[i % 3];
+      const opts = unlifted(s);
+      const id = opts[i % opts.length];
       const value = id.slice(14);
       const before = await c.now();
       await c.press(id, ms);
@@ -532,10 +533,10 @@ async function explorer(c) {
     }
     // A five-second press too (it should not fire, and must not strand the next tap).
     const s = await c.state();
-    const id = first(s, 'choice-option-')[0];
+    const id = unlifted(s)[0];
     await c.press(id, 5000);
     await sleep(800);
-    const id2 = first(await c.state(), 'choice-option-')[1];
+    const id2 = unlifted(await c.state()).find((o) => o !== id);
     await c.tap(id2);
     await sleep(900);
     out.press5000 = { thenTapWorked: !!(await c.has(`choice-held-${id2.slice(14)}`)) };
@@ -545,7 +546,7 @@ async function explorer(c) {
 
   await step('drag', async () => {
     const s = await c.state();
-    const [a, b] = first(s, 'choice-option-');
+    const [a, b] = unlifted(s);
     const heldBefore = first(s, 'choice-held-')[0];
     await c.press(a, 600, 220);
     await sleep(900);
@@ -597,7 +598,7 @@ async function explorer(c) {
       lastEnd = Math.max(lastEnd, k.t1 ?? k.t0);
     }
     out.idle = { reminders: starts, earRingOpacity: ear, earLive: !s.ids['choice-hear']?.off, shot: await c.shot('explorer-idle-nudge') };
-    if (starts.length !== 2) fail(c.who, `forty idle seconds gave ${starts.length} reminders (2 expected)`);
+    if (starts.length !== 1) fail(c.who, `forty idle seconds gave ${starts.length} reminders (1 expected, D237)`);
     if (!(ear > 0)) fail(c.who, 'after the last reminder the ear shows no nudge');
   });
 
@@ -608,10 +609,7 @@ async function explorer(c) {
     const wrong = first(s, 'choice-option-').map((id) => id.slice(14)).filter((v) => v !== right);
     for (const w of wrong) {
       await c.wait('live', (x) => x.ids[`choice-option-${w}`] && !x.ids[`choice-option-${w}`].off, 40_000);
-      await c.tap(`choice-option-${w}`);
-      await c.wait('held', (x) => x.ids[`choice-held-${w}`], 5000);
-      await c.quiet(10_000).catch(() => null);
-      await c.tap('choice-star');
+      await choose(c, w);
       await c.wait('the miss', (x) => x.ids[`choice-option-${w}`]?.off, 5000);
       await c.quiet();
     }
@@ -635,10 +633,7 @@ async function explorer(c) {
     await sleep(500);
     const stillAsk = !(await c.has('choice-next'));
     await c.quiet();
-    await c.tap(`choice-option-${right}`);
-    await c.wait('held', (x) => x.ids[`choice-held-${right}`], 5000);
-    await c.quiet(10_000).catch(() => null);
-    await c.tap('choice-star');
+    await choose(c, right);
     await c.wait('the answer', (x) => x.ids['choice-next'], 10_000);
     out.showMe = { item, helpLadder: labels, rightLive: !shown.ids[`choice-option-${right}`]?.off, othersLocked: others.every((id) => shown.ids[id].off), wrongTapIgnored: stillAsk, tick: !!shown.ids['choice-shown'], note: 'with three choices, two misses leave only the right one' };
     if (label !== 'Show me') fail(c.who, `after two misses Help never offered Show me (${labels.join(' > ')})`);
@@ -674,9 +669,7 @@ async function explorer(c) {
     const item = itemOf(s);
     const right = ITEMS.get(item);
     const w = first(s, 'choice-option-').map((id) => id.slice(14)).find((v) => v !== right);
-    await c.tap(`choice-option-${w}`);
-    await c.wait('held', (x) => x.ids[`choice-held-${w}`], 5000);
-    await c.tap('choice-star');
+    await choose(c, w);
     await c.wait('the miss', (x) => x.ids[`choice-option-${w}`]?.off, 5000);
     await sleep(500);
     await c.tap('game-room');
@@ -696,7 +689,7 @@ async function explorer(c) {
     await finishChoice(c, 'rhyme');
   });
 
-  // Stories: two seconds into the telling, a tap on a choice, the star and Help; then the ear during and after.
+  // Stories: two seconds into the telling, a tap on a choice and Help; then the ear during and after.
   await step('storyTelling', async () => {
     const t = await startGame(c, 'story');
     const intro = await c.wait('the story', async () => (await c.clips()).find((k) => k.t0 >= t && /story\.|line\.story\.intro/.test(k.id)), 20_000);
@@ -710,7 +703,7 @@ async function explorer(c) {
     const pagesAtTap = first(s, 'choice-page-lit-').length;
     const sceneAtTap = first(s, 'choice-scene-')[0] ?? null;
     let heardBadge = false;
-    for (const id of [opts[1], 'choice-star', 'choice-help']) { await c.tap(id); await sleep(120); heardBadge ||= await c.has('choice-listening-heard'); await sleep(80); }
+    for (const id of [opts[1], 'choice-help']) { await c.tap(id); await sleep(120); heardBadge ||= await c.has('choice-listening-heard'); await sleep(80); }
     await c.shot('story-being-told');
     const how = at ? await endOf(at) : 'nothing was playing';
     const two = await c.wait('the second sentence', async () => (await c.clips()).find((k) => k.t0 >= t && /:story\..\.2$/.test(k.id)), 15_000).catch(() => null);
@@ -726,7 +719,7 @@ async function explorer(c) {
     if (first(afterTelling, 'choice-scene-').length) fail(c.who, 'a sentence\'s picture stayed after the telling');
     if (!heardBadge) fail(c.who, 'a tap on a held choice during the telling got no answer from the Listen first badge');
     if (!(pagesAtTap >= 1 && pagesAtTap < 3) || pagesAfter !== 3) fail(c.who, `the story's pages did not light with its sentences (${pagesAtTap} lit two seconds into the first, ${pagesAfter} at the end)`);
-    if (cut.length || !sounding) fail(c.who, `the first story telling was cut by taps on a choice, the star and Help (${cut.map((k) => k.id).join(' ') || 'nothing sounded when the taps came'})`);
+    if (cut.length || !sounding) fail(c.who, `the first story telling was cut by taps on a choice and Help (${cut.map((k) => k.id).join(' ') || 'nothing sounded when the taps came'})`);
     // The ear, after the story was heard to its end: the question only (the story is not told again).
     const e = await c.now();
     await c.tap('choice-hear');
@@ -761,21 +754,27 @@ async function explorer(c) {
     if (attempts !== before) fail(c.who, 'the book\'s retelling was recorded');
   });
 
-  // The star double-tapped with the right picture held: it answers once and the celebration is not skipped (Next
-  // is drawn where the star stood). The answer's word is printed under the answer's own picture.
+  // A picture double-tapped 150 ms apart (D235): it lifts and says its word, and the second tap does not answer
+  // before the word has sounded. Then a tap on it answers, and the celebration is not cut. The answer's word is
+  // printed under the answer's own picture.
   await step('storyAnswer', async () => {
     await c.quiet();
     const s = await c.state();
     const item = itemOf(s);
     const right = ITEMS.get(item);
+    // Something else lifted first, so the double tap is a first tap on this picture.
+    const other = first(s, 'choice-option-').map((id) => id.slice(14)).find((v) => v !== right && !s.ids[`choice-option-${v}`].off);
     await c.wait('live', (x) => x.ids[`choice-option-${right}`] && !x.ids[`choice-option-${right}`].off, 60_000);
-    await c.tap(`choice-option-${right}`);
-    await c.wait('held', (x) => x.ids[`choice-held-${right}`], 5000);
-    await c.quiet(10_000).catch(() => null);
-    const e = await c.at('choice-star');
-    const t = await c.now();
+    if (other) { await c.tap(`choice-option-${other}`); await c.quiet(10_000).catch(() => null); }
+    const e = await c.at(`choice-option-${right}`);
     await c.tapAt(e.x, e.y);
     await sleep(150);
+    await c.tapAt(e.x, e.y);
+    await sleep(250);
+    const doubled = await c.state();
+    const doubleAnswered = !!doubled.ids['choice-next'];
+    await c.quiet(10_000).catch(() => null);
+    const t = await c.now();
     await c.tapAt(e.x, e.y);
     await sleep(1600);
     const after = await c.state();
@@ -784,9 +783,11 @@ async function explorer(c) {
     const picture = after.ids[`choice-answer-${right}`];
     await c.quiet(20_000).catch(() => null);
     const cut = (await c.clips()).filter((k) => k.t0 >= t && k.how === 'cut').map((k) => k.id);
-    out.storyAnswer = { item, celebrated: !!after.ids['choice-next'] && itemOf(after) === item, cut, wordUnderItsPicture: !!(word && picture && Math.abs(word.x - picture.x) < picture.w / 2 && word.y > picture.y), lineFont: font, shot: await c.shot('story-answer') };
-    if (!out.storyAnswer.celebrated) fail(c.who, 'a double tap on the star skipped the celebration');
-    if (cut.length) fail(c.who, `the celebration was cut by the second tap of the star: ${cut.join(' ')}`);
+    out.storyAnswer = { item, doubleTapLifted: !!doubled.ids[`choice-held-${right}`], doubleAnswered, celebrated: !!after.ids['choice-next'] && itemOf(after) === item, cut, wordUnderItsPicture: !!(word && picture && Math.abs(word.x - picture.x) < picture.w / 2 && word.y > picture.y), lineFont: font, shot: await c.shot('story-answer') };
+    if (doubleAnswered) fail(c.who, 'a 150 ms double tap on a picture answered before its word had sounded');
+    if (!out.storyAnswer.doubleTapLifted) fail(c.who, 'a double tap on a picture did not lift it');
+    if (!out.storyAnswer.celebrated) fail(c.who, 'the tap on the lifted picture did not answer');
+    if (cut.length) fail(c.who, `the celebration was cut: ${cut.join(' ')}`);
     if (!out.storyAnswer.wordUnderItsPicture) fail(c.who, `the story's answer "${right}" is not printed under its own picture`);
     if (!/Andika/.test(font)) fail(c.who, `the printed line is not in the reading typeface (${font})`);
   });
@@ -840,38 +841,11 @@ async function explorer(c) {
     if (attempt?.assistance !== 'clue') fail(c.who, `after one press of Help (double-tapped) the record says ${attempt?.assistance}`);
   });
 
-  // Rhymes: how to play follows the ask and holds nothing. A tap during it picks the picture up.
-  await step('howToTail', async () => {
-    await c.reload();
-    const t = await startGame(c, 'rhyme');
-    const how = await c.wait('how to play', async () => (await c.clips()).find((k) => k.t0 >= t && HOW_CLIP.test(k.id)), 30_000);
-    await sleep(Math.max(0, how.t0 + 700 - (await c.now())));
-    const s = await c.state();
-    const id = first(s, 'choice-option-')[0];
-    const live = !s.ids[id].off;
-    await c.tap(id);
-    await sleep(700);
-    const after = await c.state();
-    const ended = (await c.clips()).find((k) => k.t0 === how.t0)?.how;
-    out.howToTail = { choicesLiveDuringIt: live, pickedUp: !!after.ids[`choice-held-${id.slice(14)}`], howToPlay: ended };
-    if (!live || !out.howToTail.pickedUp) fail(c.who, 'a tap during how to play did not pick the picture up (the tail still holds the choices)');
-    await c.quiet(15_000).catch(() => null);
-    // Interrupted a second time (the ear says the ask, how to play follows, a tap cuts it): after that it no longer follows the ask.
-    let e2 = await c.now();
-    await c.tap('choice-hear');
-    const again = await c.wait('how to play again', async () => (await c.clips()).find((k) => k.t0 >= e2 && HOW_CLIP.test(k.id)), 20_000);
-    await sleep(Math.max(0, again.t0 + 600 - (await c.now())));
-    await c.tap(first(await c.state(), 'choice-option-')[1]);
-    await c.quiet(15_000).catch(() => null);
-    e2 = await c.now();
-    await c.tap('choice-hear');
-    await sleep(600);
-    await c.quiet(20_000);
-    await sleep(900);
-    const third = (await c.clips()).filter((k) => k.t0 >= e2).map((k) => k.id);
-    out.howToTail.afterTwoInterruptions = third;
-    if (third.some((id) => HOW_CLIP.test(id))) fail(c.who, 'how to play still followed the ask after it had been interrupted twice');
-    if (!third.length) fail(c.who, 'the ear said nothing after two interrupted how-to lines');
+  // How to play is never said (D237): not after an ask, not by the idle nudge, in anything any child did here.
+  await step('noHowTo', async () => {
+    const said = (await c.clips()).filter((k) => HOW_CLIP.test(k.id)).map((k) => k.id);
+    out.howTo = { said };
+    if (said.length) fail(c.who, `how to play was said ${said.length} time(s)`);
   });
 
   // Bowling: the right letter double-tapped. The second tap lands on the shining pin: no roll, and the line is not cut.
@@ -997,6 +971,25 @@ async function soundOff(c) {
 }
 
 /** Answer the rest of a picture game right, waiting for the quiet each time, and leave by MORE GAMES (`stay`: stop on the end screen). */
+/**
+ * Answer with a choice the way its turn is played: a chest or claps on the tap; a picture (rhymes and stories, D235)
+ * tapped to hear it, then, once its word has sounded, tapped again.
+ */
+async function choose(c, value) {
+  await c.tap(`choice-option-${value}`);
+  const s = await c.state();
+  if (!first(s, 'choice-held').length) return;
+  await c.wait('the picture lifted', (x) => x.ids[`choice-held-${value}`] || x.ids['choice-next'] || x.ids[`choice-option-${value}`]?.off, 5_000);
+  for (let n = 0; n < 40; n++) {
+    await c.quiet(15_000).catch(() => null);
+    await sleep(200);
+    const x = await c.state();
+    if (x.ids['choice-next'] || x.ids['choice-done'] || x.ids[`choice-option-${value}`]?.off) return;
+    await c.tap(`choice-option-${value}`);
+    await sleep(300);
+  }
+}
+
 async function finishChoice(c, play, { stay = false } = {}) {
   const deadline = Date.now() + GAME_LIMIT_MS;
   for (;;) {
@@ -1008,8 +1001,7 @@ async function finishChoice(c, play, { stay = false } = {}) {
     if (!item) { await sleep(200); continue; }
     await c.wait('a live choice', (x) => first(x, 'choice-option-').some((id) => !x.ids[id].off), 90_000);
     const right = ITEMS.get(item);
-    await c.tap(`choice-option-${right}`);
-    if (s.ids['choice-star']) { await c.wait('held', (x) => x.ids[`choice-held-${right}`], 5000); await c.tap('choice-star'); }
+    await choose(c, right);
     await c.wait('the answer', (x) => x.ids['choice-next'] || x.ids['choice-done'], 10_000);
   }
   await c.quiet(20_000).catch(() => null);
@@ -1095,7 +1087,7 @@ function table(all) {
     rows.push(`explorer tellings: ${E.tellings.map((t) => `${t.game} ${t.how}`).join(', ')}; idle: ${E.idle ? `${E.idle.reminders.length} reminders at ${E.idle.reminders.map((r) => `${r.after} s`).join(', ')} after the speech, ear ring ${E.idle.earRingOpacity}` : '-'}`);
     rows.push(`explorer: crown ${JSON.stringify(E.crown)}, SHOW ME ${JSON.stringify(E.showMe)}, toy ${JSON.stringify(E.toy)}, NEXT twice ${JSON.stringify(E.next2)}, leave ${JSON.stringify(E.leave)}, gift ${JSON.stringify(E.gift)}`);
     rows.push(`explorer round two: book ${JSON.stringify(E.bookRetell)}, story picture ${JSON.stringify((E.tellings.find((t) => t.game === 'story') ?? {}).pictureDuring)}`);
-    rows.push(`explorer fixes: Help twice ${JSON.stringify(E.helpTwice)}, how-to tail ${JSON.stringify(E.howToTail)}, letter twice ${JSON.stringify(E.letterTwice)}, story answer ${JSON.stringify(E.storyAnswer)}, end reload ${JSON.stringify(E.endReload)}`);
+    rows.push(`explorer fixes: Help twice ${JSON.stringify(E.helpTwice)}, how-to said ${JSON.stringify(E.howTo)}, letter twice ${JSON.stringify(E.letterTwice)}, story answer ${JSON.stringify(E.storyAnswer)}, end reload ${JSON.stringify(E.endReload)}`);
   }
   return rows.join('\n');
 }

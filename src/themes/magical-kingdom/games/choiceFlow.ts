@@ -1,36 +1,44 @@
 // The four picture games and the Royal Quest: one flow, deciding everything a turn from its item's kind.
 //
-//   rhyme  hear a word; a tap picks a picture up and says its word; the gold star commits it.
+//   rhyme  hear a word; a tap lifts a picture and says its word; a second tap on it answers (D235).
 //   sort   hear a word; a tap on a chest (a letter) answers.
 //   hop    hear a word; a tap on 1, 2 or 3 claps answers.
-//   story  hear a three-sentence story and a question; a tap picks a picture up; the star commits it.
+//   story  hear a three-sentence story and a question; tap to hear a picture, tap it again to answer.
 //
 // A single game is one kind all the way through; the quest is five turns that mix them, on a path of
 // stepping stones to the castle. Which quest plays is a rotation kept in the setting `kingdom.quest`.
 //
-// Only a committed choice is an answer: the runtime records it and says right or wrong. Help is the
+// Only an answering tap is an answer: the runtime records it and says right or wrong. Help is the
 // activity's policy (clue, guided, then SHOW ME after two misses) and the runtime assigns the
-// assistance. Hearing again, picking a picture up, reminders, the toy, NEXT, PLAY AGAIN, taps while the
-// game is talking and the path record nothing. A miss greys the choice, keeps the same item and never
-// makes it easier. No word is printed while its question is open.
+// assistance. Hearing again, lifting a picture, reminders, the toy, NEXT, PLAY AGAIN, taps during the
+// hold and the path record nothing. A miss greys the choice, keeps the same item and never makes it
+// easier. No word is printed while its question is open.
 //
-// Timing (docs/magical-kingdom/PICTURE_GAMES.md "Voice and listening") is shared with the letter games
-// through flow.ts: the choices, the star and Help are held while what the child must hear to answer is
-// being said (the ask; a story and its question), and no longer: how to play comes after, as a tail a
-// tap may interrupt. Reminders come only in the quiet; a closing game hushes only itself.
+// Timing (docs/magical-kingdom/PICTURE_GAMES.md "Voice and listening", D236) is shared with the letter
+// games through flow.ts: the hold covers only what the child must hear to answer (the word on chests and
+// claps, the whole ask on a rhyme, a story and its question), and the pictures stay live through it: a
+// tap during the hold lifts a picture silently, and its word is said when the hold ends. Two quick misses
+// on one turn put that turn back on the full hold (the masher brake). Reminders come only in the quiet,
+// once; nothing tells her how to play (D237). A closing game hushes only itself.
 //
 // Pure: no React. The screen renders view() and calls the actions; tests drive it over a real runtime.
 import type { MissionView } from '../../../engine';
 import type { GameRuntime } from '../../../runtime/gameRuntime';
 import { CHOICE_GAMES, GUIDED_SORT, QUEST_MISSIONS, clip, kindOf, nextQuest, present, printOf, questNumber, questTurns, rhymeAskId, wordKey, type Kind, type PlayId, type Presentation, type Print } from './choiceContent';
-import { GAP_MS, HELP_GAP_MS, STAGE_GUARD_MS, STORY_GAP_MS, createGameSpeech, realWait, type GameAudio, type SayPart, type Wait } from './flow';
+import { GAME_REMINDING, GAP_MS, HELP_GAP_MS, STAGE_GUARD_MS, STORY_GAP_MS, createGameSpeech, realWait, type GameAudio, type SayPart, type Wait } from './flow';
 
 /** How many times a turn's toy plays. NEXT is there from the start. */
 export const MAX_PLAYS = 3;
 /** One hop, and one tick, a beat. */
 export const BEAT_MS = 450;
-/** How many times how to play may be interrupted in a visit before it stops following the ask. The nudge still says it. */
-export const HOW_TRIES = 2;
+/**
+ * A second tap on a lifted picture answers once its word has been sounding this long, or, when the word
+ * cannot sound, this long after the lift (D235): a double tap, 100 to 500 ms apart, never skips the word.
+ */
+export const LIFT_MS = 400;
+/** The masher brake (D236): a miss this soon after the hold ended is quick; two quick misses on one turn put it back on the full hold. */
+export const BRAKE_MS = 1500;
+export const BRAKE_MISSES = 2;
 /** The setting that keeps the quest rotation. Never evidence. */
 export const QUEST_KEY = 'kingdom.quest';
 
@@ -78,10 +86,20 @@ export interface ChoiceView {
   task: ChoiceTask | null;
   /** Options already tried wrong on this item: greyed, never sent twice. */
   tried: string[];
-  /** rhyme, story: the option picked up, waiting for the star. */
+  /** rhyme, story: the picture lifted (its word said, or to be said when the hold ends). A second tap on it answers. */
   held: string | null;
-  /** The game is saying the ask: choices, the star and Help are held (they show their press and do nothing). The ear works. */
+  /**
+   * The first picture lifted in this visit, while it is still the one lifted: it shows a gold ring and a
+   * small "tap again" arrow (D237), still under Reduced Motion. Null otherwise.
+   */
+  cue: string | null;
+  /**
+   * The game is saying what must be heard to answer. Help is held. Chests and claps show their press and do
+   * nothing; pictures may be lifted (silently). The ear works.
+   */
   listening: boolean;
+  /** The masher brake is on for this turn: everything the ask says holds, and the choices are faded and held while it does. */
+  braked: boolean;
   /**
    * story: how many of the story's sentences have begun in this telling, for the screen to light one
    * page a sentence (0 before the first; all of them once the story has been heard this visit, and in
@@ -109,7 +127,7 @@ export interface ChoiceView {
   help: string[];
   /** The next help the policy offers, or null (SHOW ME waits for two misses). */
   nextHelp: { kind: string; demonstrated: boolean } | null;
-  /** SHOW ME: the option to tap. Only it can be picked up or chosen. */
+  /** SHOW ME: the option to tap. Only it can be lifted or chosen. */
   shown: string | null;
   /** sort, guided help: the word's first letter, shown beside the picture. */
   hint: string | null;
@@ -133,7 +151,7 @@ export interface ChoiceView {
 export const idleChoiceView = (play: PlayId): ChoiceView => {
   const path = play === 'quest' ? [] : questTurns(CHOICE_GAMES.games[play].mission).map((t) => t.kind ?? play);
   return {
-    play, stage: 'loading', turn: 1, turns: play === 'quest' ? CHOICE_GAMES.quest.turns : path.length, path, quest: null, task: null, tried: [], held: null, listening: false, page: 0, scene: 0, offered: false, nudge: false, helping: false, settling: false,
+    play, stage: 'loading', turn: 1, turns: play === 'quest' ? CHOICE_GAMES.quest.turns : path.length, path, quest: null, task: null, tried: [], held: null, cue: null, listening: false, braked: false, page: 0, scene: 0, offered: false, nudge: false, helping: false, settling: false,
     help: [], nextHelp: null, shown: null, hint: null, words: false, beat: 0, answer: null, plays: 0, pulse: 0, line: 'line.shared.done', miss: 0, busy: false,
   };
 };
@@ -170,10 +188,12 @@ export interface ChoiceFlow {
    * it records nothing, and holds the choices only while it tells. Does nothing while the game is talking.
    */
   retell(): void;
-  /** A choice was tapped. rhyme, story: it is picked up and its word is said. sort, hop: it is the answer. Does nothing while the game is talking. */
+  /**
+   * A choice was tapped. sort, hop: it is the answer (held while the word is said). rhyme, story: the first
+   * tap lifts the picture and says its word (during the hold: silently, the word when the hold ends); a
+   * second tap on the lifted picture answers, once its word has been sounding LIFT_MS.
+   */
   tap(optionId: string): Promise<void>;
-  /** The gold star: the picture picked up is the answer. With nothing picked up it says how to play. */
-  star(): Promise<void>;
   /** The next help of the ladder. Does nothing while the game is talking, or while the rung it just gave is being said. */
   help(): Promise<void>;
   /** reward: play the turn's toy (MAX_PLAYS at most). */
@@ -189,8 +209,6 @@ export interface ChoiceFlow {
   dispose(): void;
 }
 
-/** The how-to line of a picture turn. */
-const HOW = clip('line.shared.hearThenStar');
 const ASK_LINE = (t: Presentation) => (t.kind === 'story' ? t.question ?? 'line.story.intro' : `ask.${t.kind}`);
 const RIGHT_LINE = (kind: Kind, value: string) => (kind === 'hop' ? `line.hop.right${value}` : kind === 'story' ? 'line.shared.yes' : `line.${kind}.right`);
 /** The help kind that prints a rhyme turn's words (policy kingdom.rhyme.words). */
@@ -220,12 +238,18 @@ export function createChoiceFlow(opts: {
   let disposed = false;
   let saving: Promise<void> = Promise.resolve();
   let quest: QuestSave | null = null;
-  /** The how-to line has been heard to its end this visit. */
-  let taught = false;
-  /** How to play is due or being said after an ask: a newer say now is her interrupting it. And how often she has. */
-  let howDue = false;
-  let howCuts = 0;
-  let unhow: (() => void) | null = null;
+  /**
+   * The picture lifted: whether its word waits for the hold to end, whether it has begun, and whether a
+   * second tap may answer yet (LIFT_MS after it began). Null with nothing lifted, or one restored from a save.
+   */
+  let lift: { id: string; pending: boolean; began: boolean; ready: boolean } | null = null;
+  let unlift: (() => void) | null = null;
+  /** The first lift of this visit has happened (its cue shows on that picture only). */
+  let cued = false;
+  /** The masher brake: the hold ended less than BRAKE_MS ago; quick misses on this item; the brake is on. */
+  let quick = false;
+  let unquick: (() => void) | null = null;
+  let quickMisses = 0;
   /** The stories heard to their end in this game (one mission instance): one that comes round again is not told twice. */
   const heard = new Set<string>();
   let unhop: (() => void) | null = null;
@@ -266,40 +290,70 @@ export function createChoiceFlow(opts: {
     remind: () => {
       if (v.task) speak(shortAsk(v.task));
     },
-    listening: (held) => set({ listening: held }),
+    listening: (held) => {
+      // The hold ended: a miss in the next BRAKE_MS is a quick one (the masher brake).
+      if (disposed) return;
+      unquick?.();
+      unquick = null;
+      quick = !held;
+      if (!held) {
+        unquick = wait(BRAKE_MS, () => {
+          unquick = null;
+          quick = false;
+        });
+      }
+      set({ listening: held });
+    },
     helping: (held) => set({ helping: held }),
     // Rhymes, first sounds, claps and a told story: with no sound there is nothing to answer.
     byEar: true,
+    reminders: GAME_REMINDING,
+    // The reminder is used up: the ear glows, silently (D237).
     nudge: (on) => {
-      if (v.nudge === on) return;
-      set({ nudge: on });
-      unhow?.();
-      unhow = null;
-      // Idle through both reminders on a picture turn: she may not know what to do. The nudge says how to play, once.
-      if (on && v.stage === 'ask' && v.task?.pickUp && !taught) {
-        unhow = wait(GAP_MS, () => {
-          unhow = null;
-          if (disposed || !v.nudge || v.stage !== 'ask') return;
-          speak([HOW], { onEnd: learned });
-        });
-      }
+      if (v.nudge !== on) set({ nudge: on });
     },
   });
   const { touch } = speech;
-  /** Before every say: the picture of a sentence that was being told goes, and a how-to it cuts is counted as interrupted. */
+  /** Before every say: the picture of a sentence that was being told goes. */
   const before = () => {
     if (v.scene !== 0) set({ scene: 0 });
-    if (howDue) {
-      howDue = false;
-      howCuts++;
-    }
   };
   const speak: typeof speech.speak = (keys, opts) => {
     before();
     return speech.speak(keys, opts);
   };
-  const learned = (finished: boolean) => {
-    if (finished && audio.has(HOW)) taught = true;
+  /** What a miss says again, held: the word (a story's question). Under the brake, the whole short ask. */
+  const heldAsk = (t: ChoiceTask): string[] => (v.braked ? shortAsk(t) : t.kind === 'story' ? (t.question ? [clip(t.question)] : []) : [wordKey(t.word ?? t.subject)]);
+
+  const dropLift = () => {
+    unlift?.();
+    unlift = null;
+    lift = null;
+  };
+  /** Say the lifted picture's word. A second tap answers once it has been sounding LIFT_MS (or LIFT_MS after this, when it cannot sound). */
+  const sayLift = (option: ChoiceOption) => {
+    unlift?.();
+    unlift = null;
+    const mine = { id: option.id, pending: false, began: false, ready: false };
+    lift = mine;
+    before();
+    speech.tell([{
+      keys: [wordKey(option.value)],
+      // Begun (or, with nothing to sound, tried): the second tap may answer LIFT_MS from now.
+      begin: () => {
+        mine.began = true;
+        unlift = wait(LIFT_MS, () => {
+          unlift = null;
+          mine.ready = true;
+        });
+      },
+    }]);
+  };
+  /** The hold ended with a picture lifted during it: its word now. */
+  const heldOut = (finished: boolean) => {
+    if (!finished || !lift?.pending || v.stage !== 'ask' || v.held !== lift.id) return;
+    const option = v.task?.options.find((o) => o.id === lift!.id);
+    if (option) sayLift(option);
   };
   /** A story's sentences as parts: each lights its page and shows its picture as it begins. */
   const sentenceParts = (t: ChoiceTask, hold: boolean): SayPart[] => t.sentences.map((sentence, i) => ({ keys: [clip(sentence)], hold, begin: () => set({ page: i + 1, scene: i + 1 }) }));
@@ -319,44 +373,36 @@ export function createChoiceFlow(opts: {
   };
 
   /**
-   * The ask, in parts. What the child must hear to answer holds the choices: a story's sentences (unless
-   * it was already heard to its end in this game), then the question or the ask. The hold ends when the
-   * question ends. On a picture turn how to play follows as a tail that holds nothing, so a tap may
-   * interrupt it, until it has been heard to its end once or interrupted HOW_TRIES times. A line counts
-   * as heard only when it is recorded and was played to its end: with no recording the story is told and
-   * the how-to said at every ask. `again` (the ear asked): a story is announced with "Listen to the
-   * story." first; the first telling is not, because every second of it is a second she cannot touch anything.
+   * The ask, in parts. What the child must hear to answer holds (D236): a story's sentences (unless it was
+   * already heard to its end in this game) and its question; a rhyme's whole ask; on chests and claps the
+   * word alone, with the instruction after it as a tail a tap may cut. Under the masher brake the tail
+   * holds too. A story counts as heard only when it is recorded and was played to its end. `again` (the
+   * ear asked): a story is announced with "Listen to the story." first; the first telling is not, because
+   * every second of it is a second she cannot answer. A picture lifted during the hold says its word when
+   * the telling ends.
    */
   const sayAsk = (hold: boolean, again = false): boolean => {
     const t = v.task;
     if (!t) return false;
     const tell = t.kind === 'story' && t.story !== null && !heard.has(t.story);
-    const how = t.pickUp && !taught && howCuts < HOW_TRIES;
     const parts: SayPart[] = [];
     if (tell) {
       if (again) parts.push({ keys: [clip('line.story.intro')], hold, begin: () => set({ page: 0, scene: 0 }) });
       parts.push(...sentenceParts(t, hold));
     }
-    const question = questionPart(t, hold, tell);
-    parts.push({
-      ...question,
-      end: (finished) => {
-        question.end?.(finished);
-        // How to play is due: a newer say from here on, until it has ended, is her interrupting it.
-        if (finished && how) howDue = true;
-      },
-    });
-    if (how) {
-      parts.push({
-        keys: [HOW],
-        end: (finished) => {
-          howDue = false;
-          learned(finished);
-        },
-      });
+    if (t.kind === 'sort' || t.kind === 'hop') {
+      parts.push({ keys: [wordKey(t.word ?? t.subject)], hold }, { keys: [clip(`line.${t.kind}.ask`)], hold: hold && v.braked });
+    } else {
+      parts.push(questionPart(t, hold, tell));
     }
     before();
-    return speech.tell(parts, { gapMs: tell ? STORY_GAP_MS : GAP_MS, onEnd: sceneOver });
+    return speech.tell(parts, {
+      gapMs: tell ? STORY_GAP_MS : GAP_MS,
+      onEnd: (finished) => {
+        sceneOver();
+        heldOut(finished);
+      },
+    });
   };
   /** The first ask of an item holds the choices. In the browser, an ask that could not play is said at the first touch. */
   const ask = () => {
@@ -429,7 +475,7 @@ export function createChoiceFlow(opts: {
   };
 
   /** A turn's play state, cleared. `listening` is not here: only the voice holds and releases. */
-  const blank = { tried: [], held: null, help: [], nextHelp: null, shown: null, hint: null, words: false, beat: 0, answer: null, plays: 0 } satisfies Partial<ChoiceView>;
+  const blank = { tried: [], held: null, cue: null, braked: false, help: [], nextHelp: null, shown: null, hint: null, words: false, beat: 0, answer: null, plays: 0 } satisfies Partial<ChoiceView>;
 
   /**
    * The first rhyme turns of a visit give the words (D234): when the turn's policy starts with printed words, the
@@ -450,6 +496,9 @@ export function createChoiceFlow(opts: {
   const show = (m: MissionView, saved: PlaySave | null = null) => {
     mission = m;
     stopHop();
+    // A new item, or none: nothing is lifted, and the brake comes off.
+    dropLift();
+    quickMisses = 0;
     if (m.status === 'completed') {
       set({ ...blank, stage: 'done', turn: v.turns, task: null, page: 0, scene: 0, offered: false, line: 'line.shared.done' });
       return;
@@ -607,6 +656,8 @@ export function createChoiceFlow(opts: {
   const answer = async (option: ChoiceOption) => {
     const t = v.task!;
     audio.effect('place');
+    dropLift();
+    if (v.cue !== null) set({ cue: null });
     const res = await runtime.submit(instance!, { ...command('submit'), optionId: option.id });
     revision = res.revision;
     mission = res.view;
@@ -617,7 +668,7 @@ export function createChoiceFlow(opts: {
       stopHop();
       const won: ChoiceAnswer = { kind: t.kind, itemId: t.itemId, optionId: option.id, value: option.value, print: printOf(t.kind, t.subject, option.value), beats: t.kind === 'hop' ? Number(option.value) : null };
       set({ ...blank, stage: 'reward', answer: won, page: t.kind === 'story' ? t.sentences.length : 0, scene: 0, offered: false, line: RIGHT_LINE(t.kind, option.value) });
-      // Next is drawn where the star stood: the second tap of a double tap must not skip the celebration.
+      // Next appears under her finger: the second tap of a double tap must not skip the celebration.
       settle();
       const word = wordKey(t.word ?? t.subject);
       // The chime, what was found, then what the toy does.
@@ -633,18 +684,31 @@ export function createChoiceFlow(opts: {
       await giveWords();
       announce();
     } else {
-      // A miss greys the choice and keeps the same item: it never gets easier.
-      set({ tried: v.tried.includes(option.id) ? v.tried : [...v.tried, option.id], held: null, line: 'line.shared.retry', miss: v.miss + 1, ...helpOf(res.view, t) });
-      speak(['effect:retry', clip('line.shared.retry'), ...shortAsk(t)], { hold: true });
+      // A miss greys the choice and keeps the same item: it never gets easier. Two quick ones put the turn on the full hold.
+      if (quick) quickMisses++;
+      const braked = v.braked || quickMisses >= BRAKE_MISSES;
+      set({ tried: v.tried.includes(option.id) ? v.tried : [...v.tried, option.id], held: null, braked, line: 'line.shared.retry', miss: v.miss + 1, ...helpOf(res.view, t) });
+      // Then only what must be heard, held (D236): the printed line still says to try again.
+      speak(['effect:retry', ...heldAsk(t)], { hold: true, onEnd: heldOut });
     }
     void persist();
   };
 
-  /** The option, if it may be touched now: a live question, not held by the ask, not greyed, and the shown one after SHOW ME. */
+  /**
+   * The option, if it may be touched now: a live question, not greyed, and the shown one after SHOW ME. During
+   * the hold only a picture may be touched (to lift it, silently), and not under the brake.
+   */
   const live = (optionId: string): ChoiceOption | null => {
     const t = v.task;
-    if (v.stage !== 'ask' || !t || v.listening || v.tried.includes(optionId) || (v.shown !== null && v.shown !== optionId)) return null;
+    if (v.stage !== 'ask' || !t || v.tried.includes(optionId) || (v.shown !== null && v.shown !== optionId)) return null;
+    if (v.listening && (!t.pickUp || v.braked)) return null;
     return t.options.find((o) => o.id === optionId) ?? null;
+  };
+  /** Lift a picture: it is held, and the first lift of the visit carries the cue. */
+  const raise = (option: ChoiceOption) => {
+    const first = !cued;
+    cued = true;
+    set({ held: option.id, cue: first ? option.id : null });
   };
 
   const flow: ChoiceFlow = {
@@ -672,38 +736,46 @@ export function createChoiceFlow(opts: {
       speech.touching();
       if (v.offered) set({ offered: false });
       before();
-      speech.tell([{ keys: [clip('line.story.intro')], hold: true, begin: () => set({ page: 0, scene: 0 }) }, ...sentenceParts(t, true), questionPart(t, true, true)], { gapMs: STORY_GAP_MS, onEnd: sceneOver });
+      speech.tell([{ keys: [clip('line.story.intro')], hold: true, begin: () => set({ page: 0, scene: 0 }) }, ...sentenceParts(t, true), questionPart(t, true, true)], {
+        gapMs: STORY_GAP_MS,
+        onEnd: (finished) => {
+          sceneOver();
+          heldOut(finished);
+        },
+      });
     },
 
     tap: (optionId) =>
       guard(async () => {
         const option = live(optionId);
         const t = v.task;
-        // Nothing is picked up or answered for a question that cannot be heard: the ask waits for sound, held.
+        // Nothing is lifted or answered for a question that cannot be heard: the ask waits for sound, held.
         if (!option || !t || speech.deaf()) return;
-        touch();
         if (!t.pickUp) {
+          touch();
           await answer(option);
           return;
         }
-        // Picking a picture up says its word. It is not an answer until the star.
-        set({ held: option.id });
-        speak([wordKey(option.value)]);
-        void persist();
-      }),
-
-    star: () =>
-      guard(async () => {
-        const t = v.task;
-        if (v.stage !== 'ask' || !t || !t.pickUp || v.listening || speech.deaf()) return;
+        if (v.listening) {
+          // During the hold: the picture lifts, silently, and says its word when the hold ends. Nothing is cut.
+          if (v.held === option.id) return;
+          dropLift();
+          lift = { id: option.id, pending: true, began: false, ready: false };
+          raise(option);
+          void persist();
+          return;
+        }
         touch();
-        const option = v.held === null ? null : live(v.held);
-        if (option) {
-          await answer(option);
+        if (v.held === option.id && lift?.id === option.id) {
+          // The second tap on the lifted picture answers, once its word has been sounding LIFT_MS. Sooner: a double tap, one tap.
+          if (lift.ready) await answer(option);
+          else if (!lift.began) sayLift(option);
           return;
         }
-        // Nothing picked up yet: say how to play.
-        speak([HOW], { onEnd: learned });
+        // A first tap (or a picture restored from a save): it lifts and says its word. Hearing it is never an answer.
+        if (v.held !== option.id) raise(option);
+        sayLift(option);
+        void persist();
       }),
 
     help: () =>
@@ -717,8 +789,10 @@ export function createChoiceFlow(opts: {
         revision = res.revision;
         mission = res.view;
         const h = helpOf(res.view, t);
-        // After SHOW ME only the shown choice can be picked up.
-        set({ ...h, line: HELP_LINE(t.kind, step.kind), held: h.shown !== null && v.held !== h.shown ? null : v.held });
+        // After SHOW ME only the shown choice can be lifted.
+        const keep = !(h.shown !== null && v.held !== h.shown);
+        if (!keep) dropLift();
+        set({ ...h, line: HELP_LINE(t.kind, step.kind), held: keep ? v.held : null, cue: keep ? v.cue : null });
         const word = wordKey(t.word ?? t.subject);
         const choices = t.options.filter((o) => !v.tried.includes(o.id)).map((o) => wordKey(o.value));
         const part = t.clue !== null && t.sentences[t.clue - 1] ? [clip(t.sentences[t.clue - 1]!)] : [];
@@ -800,7 +874,8 @@ export function createChoiceFlow(opts: {
       disposed = true;
       stopHop();
       unsettle?.();
-      unhow?.();
+      unquick?.();
+      dropLift();
       speech.dispose();
       if (instance) runtime.deactivate(instance);
       listeners.clear();

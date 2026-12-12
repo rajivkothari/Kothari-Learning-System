@@ -229,8 +229,8 @@ describe('the picture games and the Royal Quest copy', () => {
     expect(bad((p) => items(p, 'quest-1-turn-1').push(clone(items(p, 'hop-turn-3')[1]!)), true)).toContain('royal-quest-1: quest-1-turn-1 mixes kinds or has no items');
     // A game is one kind all the way through.
     expect(bad((p) => { activity(p, 'hop-turn-1').params.items = clone(items(p, 'sort-turn-6')); })).toContain('bunny-hop: hop-turn-1 is a sort turn in a hop game');
-    const { star: _star, ...labels } = choiceRaw.labels;
-    expect(validateChoiceGames({ ...choiceRaw, labels })).toContain('labels.star is missing');
+    const { choose: _choose, ...labels } = choiceRaw.labels;
+    expect(validateChoiceGames({ ...choiceRaw, labels })).toContain('labels.choose is missing');
   });
 
   it('every game and quest is in the shipped pack and counts toward the garden gifts', () => {

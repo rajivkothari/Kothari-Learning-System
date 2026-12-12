@@ -1,16 +1,19 @@
 /// <reference types="node" />
-// The four picture games over the real runtime (node:sqlite) and the shipped kingdom content: only a
-// committed choice is an answer; picking a picture up, hearing again, reminders, the toy, NEXT and PLAY
-// AGAIN record nothing; the choices are held while the game says the ask; the how-to line and a story
-// are said until heard to their end; leaving, an app restart and a lost play save resume the same turn.
+// The four picture games over the real runtime (node:sqlite) and the shipped kingdom content: only an
+// answering tap is an answer (a second tap on a lifted picture, or a chest or claps); lifting a picture,
+// hearing again, reminders, the toy, NEXT and PLAY AGAIN record nothing; the hold covers only what must be
+// heard and a picture tapped during it lifts silently; how to play is never said; a story is told until
+// heard to its end; leaving, an app restart and a lost play save resume the same turn.
 import { readRoyalCompletions, royalProgress } from '../wardrobe';
 import { CHOICE_GAMES, GUIDED_SORT, clip, findItem, lineText, questTurns, rhymeAskId, wordKey, type ChoiceGameId, type PlayId } from './choiceContent';
-import { BEAT_MS, HOW_TRIES, MAX_PLAYS, createChoiceFlow, idleChoiceView, type ChoiceFlow } from './choiceFlow';
-import { GAP_MS, HELP_GUARD_MS, MAX_REMINDERS, REMIND_MS, SPEECH_CAP_MS, STAGE_GUARD_MS, STORY_GAP_MS } from './flow';
+import { BEAT_MS, BRAKE_MS, LIFT_MS, MAX_PLAYS, createChoiceFlow, idleChoiceView, type ChoiceFlow } from './choiceFlow';
+import { GAME_REMINDERS as MAX_REMINDERS, GAME_REMIND_MS as REMIND_MS, GAP_MS, HELP_GUARD_MS, SPEECH_CAP_MS, STAGE_GUARD_MS, STORY_GAP_MS } from './flow';
 import { LEARNER, hearOut, helped, testAudio, testClock, testWorld } from './testing';
 
+/** The how-to line: recorded and kept in the pack, never said (D237). */
 const HOW = clip('line.shared.hearThenStar');
-const RETRY = clip('line.shared.retry');
+/** Each flow's clock, so a test can let a lifted picture's word sound before the tap that answers. */
+const clocks = new WeakMap<ChoiceFlow, { advance(ms: number): void }>();
 
 /** `guard`: with the guard after a stage change, as the game runs it. Tests of other things run without it, so they need not wait it out. */
 async function world(options: { whenReady?: boolean; recorded?: (key: string) => boolean; guard?: boolean } = {}) {
@@ -19,6 +22,7 @@ async function world(options: { whenReady?: boolean; recorded?: (key: string) =>
   const a = testAudio(options);
   const open = async (play: PlayId) => {
     const flow = createChoiceFlow({ runtime: w.runtime(), learnerId: LEARNER, play, now: w.now, audio: a.audio, wait: clock.wait, guardMs: options.guard ? undefined : 0 });
+    clocks.set(flow, clock);
     await flow.start();
     return flow;
   };
@@ -32,10 +36,12 @@ const right = (f: ChoiceFlow) => {
   return t.options.find((o) => o.value === String(findItem(t.itemId)!.correct))!.id;
 };
 const wrong = (f: ChoiceFlow) => f.view().task!.options.filter((o) => o.id !== right(f) && !f.view().tried.includes(o.id)).map((o) => o.id);
-/** Commit a choice the way this turn's kind is played: pick it up then the star, or just the tap. */
+/** Answer the way this turn's kind is played: tap to hear, let the word sound, tap again; or just the tap. */
 const commit = async (f: ChoiceFlow, id: string) => {
   await f.tap(id);
-  if (f.view().task?.pickUp && f.view().stage === 'ask') await f.star();
+  if (!f.view().task?.pickUp || f.view().stage !== 'ask' || f.view().held !== id) return;
+  clocks.get(f)!.advance(LIFT_MS);
+  await f.tap(id);
 };
 /** Open a game on a turn of its own with the first ask heard. */
 const ready = async (w: World, play: PlayId) => {
@@ -64,14 +70,14 @@ describe('the four picture games', () => {
         expect(t.options).toHaveLength(3);
         expect(questTurns(CHOICE_GAMES.games[play].mission)[turn - 1]!.items.map((i) => i.id)).toContain(t.itemId);
         hearOut(w);
-        // The ear, a picked-up picture and the star with nothing in it are never answers.
+        // The ear and a lifted picture are never answers.
         f.hear();
         hearOut(w);
         if (t.pickUp) {
-          await f.star();
           await f.tap(wrong(f)[0]!);
           await f.tap(right(f));
           expect(f.view().held).toBe(right(f));
+          w.clock.advance(LIFT_MS);
         }
         expect(await w.attempts()).toHaveLength(turn - 1);
         const pick = right(f);
@@ -102,7 +108,7 @@ describe('the four picture games', () => {
     }
   });
 
-  it('rhymes: a tap picks a picture up and says its word; only the star commits; a miss greys it and keeps the word', async () => {
+  it('rhymes: a first tap lifts a picture, says its word and records nothing; a second tap on the lifted picture answers; a miss greys it and says only the word, held', async () => {
     const w = await world();
     try {
       const f = await ready(w, 'rhyme');
@@ -113,28 +119,34 @@ describe('the four picture games', () => {
       const [miss, other] = wrong(f) as [string, string];
       const value = (id: string) => t.options.find((o) => o.id === id)!.value;
       await f.tap(miss);
-      expect(f.view()).toMatchObject({ held: miss, stage: 'ask', listening: false });
+      // The first lift of the visit carries the cue (ring and arrow).
+      expect(f.view()).toMatchObject({ held: miss, cue: miss, stage: 'ask', listening: false });
       expect(w.a.last()).toEqual([wordKey(value(miss))]);
-      // Picking another up just swaps it.
+      // Lifting another just swaps it, and the cue stays with the first lift only.
       await f.tap(other);
-      expect(f.view().held).toBe(other);
+      expect(f.view()).toMatchObject({ held: other, cue: null });
       await f.tap(miss);
+      w.clock.advance(LIFT_MS);
       expect(await w.events()).toBe(0);
-      await f.star();
-      expect(f.view()).toMatchObject({ stage: 'ask', tried: [miss], held: null, miss: 1, line: 'line.shared.retry', listening: true });
-      expect(w.a.last()).toEqual(['effect:retry', RETRY, clip(rhymeAskId(t.word!))]);
-      // Held while it says so: nothing can be picked up or committed.
-      await f.tap(right(f));
-      await f.star();
-      expect(f.view()).toMatchObject({ held: null, stage: 'ask' });
-      w.a.finish();
-      // A greyed picture cannot be picked up again.
+      // The second tap on the lifted picture answers.
       await f.tap(miss);
-      expect(f.view().held).toBeNull();
+      expect(f.view()).toMatchObject({ stage: 'ask', tried: [miss], held: null, miss: 1, line: 'line.shared.retry', listening: true });
+      // Only the word again, held (D236): the spoken retry line is dropped, the printed one stays.
+      expect(w.a.last()).toEqual(['effect:retry', wordKey(t.word!)]);
+      // A picture tapped while the word is said lifts silently: nothing is cut, nothing recorded.
+      await f.tap(right(f));
+      expect(f.view()).toMatchObject({ held: right(f), stage: 'ask', listening: true });
+      expect(w.a.last()).toEqual(['effect:retry', wordKey(t.word!)]);
+      w.a.finish();
+      // The hold ended: its word now.
+      expect(w.a.last()).toEqual([wordKey(value(right(f)))]);
+      // A greyed picture cannot be lifted again.
+      await f.tap(miss);
+      expect(f.view().held).toBe(right(f));
       expect(f.view().task!.itemId).toBe(t.itemId);
       const pick = right(f);
+      w.clock.advance(LIFT_MS);
       await f.tap(pick);
-      await f.star();
       expect(f.view()).toMatchObject({ stage: 'reward', line: 'line.rhyme.right', answer: { value: value(pick) } });
       expect(w.a.last()).toEqual(['effect:success', wordKey(t.word!), wordKey(value(pick)), clip('line.rhyme.right'), clip('line.rhyme.play')]);
       // The pair is printed now, never before.
@@ -151,22 +163,21 @@ describe('the four picture games', () => {
     }
   });
 
-  it('chests and claps: the tap answers; the choices stand in their own order; a right chest says its sound', async () => {
+  it('chests and claps: the tap answers; the hold ends after the word, and a tap during the instruction answers and cuts it; a right chest says its sound', async () => {
     const w = await world();
     try {
       const f = await w.open('sort');
       const t = f.view().task!;
-      expect(w.a.last()).toEqual([wordKey(t.word!), clip('line.sort.ask')]);
+      // The word holds; the instruction is a tail after it.
+      expect(w.a.last()).toEqual([wordKey(t.word!)]);
+      expect(f.view().listening).toBe(true);
       expect(t.options.map((o) => o.value)).toEqual([...t.options.map((o) => o.value)].sort());
       expect(CHOICE_GAMES.sets.map((s) => s.join())).toContain(t.options.map((o) => o.value).join());
-      w.a.finish();
-      // The star is not part of this game.
-      await f.star();
-      expect(w.a.said).toHaveLength(1);
+      hearOut(w);
       const miss = wrong(f)[0]!;
       await f.tap(miss);
       expect(f.view()).toMatchObject({ stage: 'ask', tried: [miss], held: null, listening: true });
-      expect(w.a.last()).toEqual(['effect:retry', RETRY, wordKey(t.word!), clip('line.sort.ask')]);
+      expect(w.a.last()).toEqual(['effect:retry', wordKey(t.word!)]);
       w.a.finish();
       await f.tap(right(f));
       const letter = t.word![0]!;
@@ -175,9 +186,19 @@ describe('the four picture games', () => {
       f.dispose();
       const g = await w.open('hop');
       const h = g.view().task!;
-      expect(w.a.last()).toEqual([wordKey(h.word!), clip('line.hop.ask')]);
+      expect(w.a.last()).toEqual([wordKey(h.word!)]);
+      expect(g.view().listening).toBe(true);
       expect(h.options.map((o) => o.value)).toEqual(['1', '2', '3']);
+      // Held through the word: a tap does nothing.
+      await g.tap(right(g));
+      expect(g.view().stage).toBe('ask');
+      // The word ends: the hold ends, and "How many claps?" follows as a tail.
       w.a.finish();
+      expect(g.view().listening).toBe(false);
+      w.clock.advance(GAP_MS);
+      expect(w.a.last()).toEqual([clip('line.hop.ask')]);
+      expect(w.a.speaking()).toBe(true);
+      // A tap during the tail answers, and the celebration cuts it.
       await g.tap(right(g));
       const beats = CHOICE_GAMES.beats[h.word!]!;
       expect(w.a.last()).toEqual(['effect:success', clip(`line.hop.right${beats}`), clip('line.hop.play')]);
@@ -189,80 +210,51 @@ describe('the four picture games', () => {
     }
   });
 
-  it('how to play follows the ask of a picture turn as a tail that holds nothing and a tap may interrupt; it is said until heard to its end, and never on a chest or clap turn', async () => {
+  it('a tap during the ask lifts a picture silently and its word plays when the ask ends; a 150 ms double tap does not answer before the word; how to play is never said', async () => {
     const w = await world();
     try {
       const f = await w.open('rhyme');
       const ask = short(f);
       const value = (id: string) => f.view().task!.options.find((o) => o.id === id)!.value;
-      // The ask alone holds the pictures. The ear during it starts it again, still held.
+      // The ask holds (the whole recorded sentence ends on the word). The ear during it starts it again, still held.
       expect(w.a.last()).toEqual(ask);
       expect(f.view().listening).toBe(true);
       f.hear();
       expect(w.a.last()).toEqual(ask);
-      expect(f.view().listening).toBe(true);
-      // The hold ends when the question ends; how to play comes after the gap, with everything live.
-      w.a.finish();
-      expect(f.view().listening).toBe(false);
-      expect(w.a.speaking()).toBe(false);
-      w.clock.advance(GAP_MS - 1);
-      expect(w.a.last()).toEqual(ask);
-      w.clock.advance(1);
-      expect(w.a.last()).toEqual([HOW]);
-      expect(f.view().listening).toBe(false);
-      // A tap interrupts it: the picture is picked up and its word said. The line was not heard.
-      const pick = wrong(f)[0]!;
+      // A tap during the hold lifts the picture with nothing said and nothing cut; a second tap during it is not an answer.
+      const pick = right(f);
       await f.tap(pick);
-      expect(f.view().held).toBe(pick);
+      await f.tap(pick);
+      w.clock.advance(150);
+      await f.tap(pick);
+      expect(f.view()).toMatchObject({ held: pick, cue: pick, listening: true, stage: 'ask' });
+      expect(w.a.last()).toEqual(ask);
+      expect(w.a.speaking()).toBe(true);
+      // The ask ends: the word plays at once. A 150 ms double tap does not answer before the word has sounded.
+      w.a.finish();
       expect(w.a.last()).toEqual([wordKey(value(pick))]);
-      w.a.finish();
-      // So it is said again next time: by the ear, after the ask, holding nothing.
-      f.hear();
-      expect(w.a.last()).toEqual(ask);
       expect(f.view().listening).toBe(false);
-      w.a.finish();
-      w.clock.advance(GAP_MS);
-      expect(w.a.last()).toEqual([HOW]);
-      // Cut from outside: still not heard.
-      w.a.cut();
-      f.hear();
-      hearOut(w);
-      expect(w.a.said.slice(-2)).toEqual([ask, [HOW]]);
-      // Heard to its end: never again this visit, on this turn or the next.
-      f.hear();
-      hearOut(w);
-      expect(w.a.last()).toEqual(ask);
-      // A reminder is the short ask.
-      w.clock.advance(REMIND_MS);
-      expect(w.a.last()).toEqual(ask);
-      w.a.finish();
-      await commit(f, right(f));
-      await f.next();
-      const next = w.a.said.length;
-      hearOut(w);
-      expect(w.a.said.slice(next - 1)).toEqual([short(f)]);
+      w.clock.advance(150);
+      await f.tap(pick);
+      expect(f.view().stage).toBe('ask');
+      expect(await w.events()).toBe(0);
+      // Once the word has been sounding LIFT_MS, the second tap answers.
+      w.clock.advance(LIFT_MS - 150);
+      await f.tap(pick);
+      expect(f.view().stage).toBe('reward');
+      expect(await w.rows()).toEqual([['correct', 0, 'visualSupport']]);
       f.dispose();
-      // The star with nothing picked up says it, and hearing that to its end counts too.
-      const g = await w.open('rhyme');
-      w.a.finish();
-      await g.star();
-      expect(w.a.last()).toEqual([HOW]);
-      w.a.finish();
-      g.hear();
-      hearOut(w);
-      expect(w.a.last()).toEqual(short(g));
-      g.dispose();
-      // A tap in the gap before the tail: the tail never starts.
-      const h = await w.open('rhyme');
-      w.a.finish();
-      await h.tap(wrong(h)[0]!);
-      w.clock.advance(GAP_MS * 2);
-      expect(w.a.last()).not.toEqual([HOW]);
-      h.dispose();
-      for (const play of ['sort', 'hop'] as const) {
+      // Nothing after an ask, nothing for the idle nudge, nothing on any kind of turn: how to play is never said.
+      for (const play of ['rhyme', 'story', 'sort', 'hop'] as const) {
         const k = await w.open(play);
+        // The rhyme game comes back to the celebration left above: on to its next turn.
+        if (k.view().stage === 'reward') await k.next();
         const from = w.a.said.length - 1;
         hearOut(w);
+        w.clock.advance(REMIND_MS);
+        hearOut(w);
+        w.clock.advance(REMIND_MS * 3);
+        expect(k.view().nudge).toBe(true);
         expect(w.a.said.slice(from).flat()).not.toContain(HOW);
         k.dispose();
       }
@@ -286,13 +278,13 @@ describe('the four picture games', () => {
       expect(t.pictures).toEqual(CHOICE_GAMES.stories[t.story!]!.cover);
       for (const o of t.options) expect(t.pictures).not.toContain(o.value);
       expect(f.view().line).toBe(t.question);
-      // A tap during the telling does nothing: the telling is not cut.
-      await f.tap(right(f));
-      await f.star();
+      // A tap on a picture during the telling lifts it silently; Help is held. The telling is not cut, nothing is recorded.
+      const early = right(f);
+      await f.tap(early);
       await f.help();
       expect(w.a.said).toHaveLength(1);
-      expect(f.view()).toMatchObject({ listening: true, held: null, help: [] });
-      // Sentences are 450 ms apart, held through the gaps; each lights its page as it begins.
+      expect(f.view()).toMatchObject({ listening: true, held: early, help: [] });
+      // Sentences are 300 ms apart (D236), held through the gaps; each lights its page as it begins.
       w.a.finish();
       expect(f.view()).toMatchObject({ listening: true, page: 1 });
       w.clock.advance(STORY_GAP_MS - 1);
@@ -321,23 +313,25 @@ describe('the four picture games', () => {
         w.clock.advance(STORY_GAP_MS);
       }
       expect(w.a.said.slice(from)).toEqual([[clip('line.story.intro')], [one], [two], [three], [question]]);
-      // The question ends: everything is live at once. How to play follows, holding nothing.
+      // The question ends: everything is live at once, and the picture lifted during the telling says its word. No how-to.
       w.a.finish();
-      expect(f.view()).toMatchObject({ listening: false, page: 3 });
+      expect(f.view()).toMatchObject({ listening: false, page: 3, held: early });
+      expect(w.a.last()).toEqual([wordKey(t.options.find((o) => o.id === early)!.value)]);
+      w.a.finish();
       w.clock.advance(STORY_GAP_MS);
-      expect(w.a.last()).toEqual([HOW]);
-      expect(f.view().listening).toBe(false);
-      w.a.finish();
+      expect(w.a.said.flat()).not.toContain(HOW);
+      expect(await w.events()).toBe(0);
       // Heard to its end: the ear asks only the question now.
       f.hear();
       expect(w.a.last()).toEqual([question]);
       expect(w.a.gaps.at(-1)).toBe(400);
       hearOut(w);
       expect(w.a.last()).toEqual([question]);
-      // A miss says listen again and the question, not the whole story.
+      // A miss says only the question again, held: not the whole story.
       const miss = wrong(f)[0]!;
       await commit(f, miss);
-      expect(w.a.last()).toEqual(['effect:retry', RETRY, question]);
+      expect(w.a.last()).toEqual(['effect:retry', question]);
+      expect(f.view().listening).toBe(true);
       w.a.finish();
       const pick = right(f);
       const word = t.options.find((o) => o.id === pick)!.value;
@@ -417,13 +411,14 @@ describe('the four picture games', () => {
       f.retell();
       expect(w.a.last()).toEqual([clip('line.story.intro')]);
       expect(f.view()).toMatchObject({ listening: true, page: 0, scene: 0 });
-      // Held: nothing is picked up, answered or helped, and a second tap on the book does not start it over.
-      await f.tap(right(f));
-      await f.star();
+      // Held: a picture lifts silently, nothing is answered or helped, and a second tap on the book does not start it over.
+      const pick = right(f);
+      await f.tap(pick);
+      await f.tap(pick);
       await f.help();
       f.retell();
       expect(w.a.said).toHaveLength(from + 1);
-      expect(f.view()).toMatchObject({ held: null, help: [] });
+      expect(f.view()).toMatchObject({ held: pick, help: [], stage: 'ask' });
       w.a.finish();
       w.clock.advance(STORY_GAP_MS);
       for (let n = 1; n <= 3; n++) {
@@ -433,11 +428,12 @@ describe('the four picture games', () => {
       }
       expect(f.view()).toMatchObject({ scene: 0, listening: true });
       w.a.finish();
-      expect(w.a.said.slice(from)).toEqual(telling);
-      // Told: everything is live again at once, and nothing follows it.
+      // Told: everything is live again at once; the picture lifted during it says its word, and nothing else follows.
+      expect(w.a.said.slice(from)).toEqual([...telling, [wordKey(t.options.find((o) => o.id === pick)!.value)]]);
       expect(f.view().listening).toBe(false);
+      w.a.finish();
       w.clock.advance(STORY_GAP_MS * 2);
-      expect(w.a.said).toHaveLength(from + telling.length);
+      expect(w.a.said).toHaveLength(from + telling.length + 1);
       // Decorative: no learning record, and the answer after it is as independent as before.
       expect(await w.events()).toBe(0);
       await commit(f, right(f));
@@ -495,74 +491,62 @@ describe('the four picture games', () => {
     }
   });
 
-  it('how to play stops following the ask once she has interrupted it twice; idle through both reminders, the nudge says it', async () => {
+  it('the masher brake: two misses each within 1.5 s of the hold ending put the rest of the turn on the full hold; slow misses do not; the next turn starts light', async () => {
     const w = await world();
     try {
-      const f = await w.open('rhyme');
-      const ask = short(f);
-      expect(HOW_TRIES).toBe(2);
-      // Twice she taps through it: once while it is being said, once in the gap before it.
+      const f = await w.open('sort');
+      const t = f.view().task!;
+      const ask = [wordKey(t.word!), clip('line.sort.ask')];
+      const [one, two] = wrong(f) as [string, string];
+      // The word ends; she taps at once, twice.
       w.a.finish();
-      w.clock.advance(GAP_MS);
-      expect(w.a.last()).toEqual([HOW]);
-      await f.tap(wrong(f)[0]!);
+      await f.tap(one);
+      expect(f.view()).toMatchObject({ braked: false, listening: true });
+      expect(w.a.last()).toEqual(['effect:retry', wordKey(t.word!)]);
       w.a.finish();
-      f.hear();
-      w.a.finish();
-      await f.tap(wrong(f)[1]!);
-      w.clock.advance(GAP_MS * 2);
-      expect(w.a.last()).not.toEqual([HOW]);
-      w.a.finish();
-      // It no longer follows the ask: not after the ear, not on the next turn.
-      f.hear();
-      expect(w.a.last()).toEqual(ask);
-      w.a.finish();
-      w.clock.advance(GAP_MS * 3);
-      expect(w.a.last()).toEqual(ask);
-      expect(w.a.speaking()).toBe(false);
-      await f.star();
-      w.a.finish();
-      expect(f.view()).toMatchObject({ stage: 'ask', tried: [expect.any(String)] });
-      await commit(f, right(f));
-      await f.next();
-      const next = short(f);
-      w.a.finish();
-      w.clock.advance(GAP_MS * 3);
-      expect(w.a.last()).toEqual(next);
-      // Idle through both reminders: the ear glows, and the nudge says how to play, holding nothing.
-      for (let n = 0; n < MAX_REMINDERS; n++) {
-        w.clock.advance(REMIND_MS);
-        expect(w.a.last()).toEqual(next);
-        w.a.finish();
-      }
-      expect(f.view().nudge).toBe(true);
-      w.clock.advance(GAP_MS);
-      expect(w.a.last()).toEqual([HOW]);
-      expect(f.view()).toMatchObject({ listening: false, nudge: true });
-      // Heard to its end there, it is taught: nothing more is said, and it never comes back.
-      const said = w.a.said.length;
-      w.a.finish();
-      w.clock.advance(REMIND_MS * 3);
-      expect(w.a.said).toHaveLength(said);
+      w.clock.advance(BRAKE_MS - 1);
+      await f.tap(two);
+      // Braked: the whole ask holds, the choices with it.
+      expect(f.view()).toMatchObject({ braked: true, listening: true, tried: [one, two] });
+      expect(w.a.last()).toEqual(['effect:retry', ...ask]);
       await f.tap(right(f));
-      expect(f.view().nudge).toBe(false);
+      expect(f.view().stage).toBe('ask');
+      w.a.finish();
+      // The ear now holds the instruction too, for the rest of this turn.
+      f.hear();
+      w.a.finish();
+      expect(f.view().listening).toBe(false);
+      await f.tap(right(f));
+      // The misses are real and recorded as retries; nothing was made easier.
+      expect(await w.rows()).toEqual([['correct', 2, 'retry']]);
+      await f.next();
+      expect(f.view()).toMatchObject({ braked: false, listening: true });
+      expect(w.a.last()).toEqual([wordKey(f.view().task!.word!)]);
       f.dispose();
-      expect(w.clock.pending()).toBe(0);
-      // A how-to cut from outside (sound switched off) is not her interrupting it: it goes on being offered.
-      const fresh = await world();
-      try {
-        const h = await fresh.open('rhyme');
-        for (let n = 0; n < 4; n++) {
-          fresh.a.finish();
-          fresh.clock.advance(GAP_MS);
-          expect(fresh.a.last()).toEqual([HOW]);
-          fresh.a.cut();
-          h.hear();
-        }
-        h.dispose();
-      } finally {
-        await fresh.done();
-      }
+
+      // Slow misses (after BRAKE_MS) never brake.
+      const g = await w.open('hop');
+      const [a, b] = wrong(g) as [string, string];
+      hearOut(w);
+      w.clock.advance(BRAKE_MS);
+      await g.tap(a);
+      hearOut(w);
+      w.clock.advance(BRAKE_MS);
+      await g.tap(b);
+      expect(g.view()).toMatchObject({ braked: false, tried: [a, b] });
+      g.dispose();
+
+      // A braked picture turn: during the hold nothing lifts, and the choices are held.
+      const h = await ready(w, 'rhyme');
+      const [x, y] = wrong(h) as [string, string];
+      await commit(h, x);
+      w.a.finish();
+      w.clock.advance(STORY_GAP_MS);
+      await commit(h, y);
+      expect(h.view()).toMatchObject({ braked: true, listening: true });
+      await h.tap(right(h));
+      expect(h.view().held).toBeNull();
+      h.dispose();
     } finally {
       await w.done();
     }
@@ -712,14 +696,15 @@ describe('the four picture games', () => {
     }
   });
 
-  it('Next is drawn where the star stood: a double tap on the star answers and does not skip the celebration; the end does not take the second tap of the last Next', async () => {
+  it('Next appears under her finger: the answering tap of a double tap does not skip the celebration; the end does not take the second tap of the last Next', async () => {
     const w = await world({ guard: true });
     try {
       const f = await ready(w, 'rhyme');
       const first = f.view().task!.itemId;
       await f.tap(right(f));
       w.a.finish();
-      await f.star();
+      w.clock.advance(LIFT_MS);
+      await f.tap(right(f));
       expect(f.view()).toMatchObject({ stage: 'reward', plays: 0, settling: true });
       const said = w.a.said.length;
       // The second tap of the double tap lands on Next, 120 ms and 250 ms later: the pair is still being said.
@@ -879,7 +864,7 @@ describe('the four picture games', () => {
     }
   });
 
-  it('reminds with the short ask in the quiet, twice, then the ear glows; a locked tap does nothing', async () => {
+  it('reminds with the short ask once, after 20 s of quiet, then the ear glows silently; a lift is a touch', async () => {
     const w = await world();
     try {
       const f = await w.open('story');
@@ -891,22 +876,21 @@ describe('the four picture games', () => {
       const told = w.a.said.length;
       w.clock.advance(REMIND_MS);
       expect(w.a.said.slice(told)).toEqual([question]);
+      expect([REMIND_MS, MAX_REMINDERS]).toEqual([20_000, 1]);
       expect(f.view().listening).toBe(false);
       w.a.finish();
-      w.clock.advance(REMIND_MS);
-      expect(w.a.said).toHaveLength(told + 2);
-      w.a.finish();
+      // One reminder: then the ear glows, and nothing is said (no how-to).
       expect(f.view().nudge).toBe(true);
       w.clock.advance(REMIND_MS * 4);
-      expect(w.a.said).toHaveLength(told + 2);
-      // Picking a picture up is a touch: the glow goes, and the quiet is counted again.
+      expect(w.a.said).toHaveLength(told + 1);
+      // Lifting a picture is a touch: the glow goes, and the quiet is counted again.
       await f.tap(right(f));
       expect(f.view().nudge).toBe(false);
       w.a.finish();
       w.clock.advance(REMIND_MS);
       expect(w.a.last()).toEqual(question);
       w.a.finish();
-      await f.star();
+      await commit(f, right(f));
       w.a.finish();
       // No reminder during the celebration.
       const said = w.a.said.length;
@@ -920,7 +904,7 @@ describe('the four picture games', () => {
     }
   });
 
-  it('leaving, coming back and an app restart resume the same item with its greyed and picked-up pictures, and the celebration with its print', async () => {
+  it('leaving, coming back and an app restart resume the same item with its greyed and lifted pictures, and the celebration with its print', async () => {
     const w = await world();
     try {
       let f = await ready(w, 'rhyme');
@@ -936,7 +920,8 @@ describe('the four picture games', () => {
       f = await w.open('rhyme');
       expect(f.view()).toMatchObject({ stage: 'ask', turn: 1, tried: [miss], held: pick, listening: true, task: { itemId: item } });
       w.a.finish();
-      await f.star();
+      // A picture restored from a save is heard again before a tap may answer.
+      await commit(f, pick);
       const answer = f.view().answer!;
       f.toy();
       f.toy();
@@ -993,7 +978,7 @@ describe('the four picture games', () => {
     }
   });
 
-  it('while sound cannot play a story is owed: nothing is picked up, answered or helped, and it is told from the start when sound can play; with no game clips recorded the game still plays', async () => {
+  it('while sound cannot play a story is owed: nothing is lifted, answered or helped, and it is told from the start when sound can play; with no game clips recorded the game still plays', async () => {
     const w = await world({ whenReady: true });
     try {
       w.a.silence(true);
@@ -1003,7 +988,6 @@ describe('the four picture games', () => {
       expect(f.view().listening).toBe(true);
       expect(w.a.waiting()).toBe(1);
       await f.tap(right(f));
-      await f.star();
       await f.help();
       expect(f.view()).toMatchObject({ stage: 'ask', held: null, help: [], listening: true });
       // Sound can play: the telling starts, held.
@@ -1017,7 +1001,6 @@ describe('the four picture games', () => {
       w.a.mute();
       expect(f.view().listening).toBe(true);
       await f.tap(right(f));
-      await f.star();
       expect(f.view().held).toBeNull();
       // Twelve seconds later no reminder asks the bare question, and none is spent.
       const said = w.a.said.length;
@@ -1082,7 +1065,7 @@ describe('the four picture games', () => {
       const word = f.view().task!.word!;
       expect(whole.a.last()).toEqual([clip(rhymeAskId(word))]);
       hearOut(whole);
-      expect(whole.a.last()).toEqual([HOW]);
+      expect(whole.a.said).toHaveLength(1);
       whole.clock.advance(REMIND_MS);
       expect(whole.a.last()).toEqual([clip(rhymeAskId(word))]);
       f.dispose();
@@ -1095,9 +1078,8 @@ describe('the four picture games', () => {
       const word = f.view().task!.word!;
       expect(stitched.a.last()).toEqual([clip('line.rhyme.ask'), wordKey(word)]);
       stitched.a.finish();
-      await f.tap(wrong(f)[0]!);
-      await f.star();
-      expect(stitched.a.last()).toEqual(['effect:retry', RETRY, clip('line.rhyme.ask'), wordKey(word)]);
+      await commit(f, wrong(f)[0]!);
+      expect(stitched.a.last()).toEqual(['effect:retry', wordKey(word)]);
       f.dispose();
       // The quest's rhyme turns follow the same rule.
       const q = await stitched.open('quest');
@@ -1109,7 +1091,7 @@ describe('the four picture games', () => {
     }
   });
 
-  it('with no game clips a line is never counted as heard: the how-to and the story come back at every ask, and nothing holds the choices', async () => {
+  it('with no game clips a line is never counted as heard: the story comes back at every ask, and nothing holds the choices', async () => {
     const quiet = await world({ recorded: (key) => !key.startsWith('game:') });
     try {
       // Stories: nothing of the telling is recorded, so nothing is held and the question is on screen.
@@ -1123,12 +1105,12 @@ describe('the four picture games', () => {
       f.hear();
       expect(quiet.a.last()).toEqual([clip('line.story.intro')]);
       expect(f.view().listening).toBe(false);
-      // Choices work at once: pick up and commit with the star.
+      // Choices work at once: tap to hear (nothing sounds), and LIFT_MS later tap again to answer.
       await commit(f, right(f));
       expect(f.view().stage).toBe('reward');
       expect(await quiet.rows()).toEqual([['correct', 0, 'independent']]);
       f.dispose();
-      // Rhymes on a Word Garden word: only the word sounds, and finishing it does not teach the how-to.
+      // Rhymes on a Word Garden word: only the word sounds.
       const g = await quiet.open('rhyme');
       const ask = quiet.a.last();
       expect(ask.at(-1)).toBe(wordKey(g.view().task!.word!));
@@ -1136,16 +1118,15 @@ describe('the four picture games', () => {
       const sounds = quiet.a.speaking();
       expect(g.view().listening).toBe(sounds);
       hearOut(quiet);
-      if (sounds) expect(quiet.a.last()).toEqual([HOW]);
       g.hear();
       expect(quiet.a.last()).toEqual(ask);
       hearOut(quiet);
-      if (sounds) expect(quiet.a.last()).toEqual([HOW]);
+      expect(quiet.a.said.flat()).not.toContain(HOW);
       g.dispose();
     } finally {
       await quiet.done();
     }
-    // The same games once the clips appear: heard to its end, the story and the how-to are not said again.
+    // The same games once the clips appear: heard to its end, the story is not told again.
     const recorded = await world();
     try {
       const f = await recorded.open('story');
@@ -1165,7 +1146,7 @@ describe('the four picture games', () => {
     try {
       const f = await w.open('sort');
       w.a.finish();
-      // A miss: the retry sound, then the line and the ask, 400 ms apart. She leaves in the gap.
+      // A miss: the retry sound, then the word. She leaves while it is said.
       const first = f.view().task!.options.find((o) => o.id !== right(f))!.id;
       await f.tap(first);
       expect(w.a.speaking()).toBe(true);
@@ -1199,7 +1180,7 @@ describe('the four picture games', () => {
       const seen = w.a.said.length;
       f.hear();
       await f.tap('a');
-      await f.star();
+      await f.tap('a');
       f.toy();
       w.clock.advance(REMIND_MS * 3);
       expect(w.a.said).toHaveLength(seen);

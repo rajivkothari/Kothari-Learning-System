@@ -3,12 +3,15 @@
 // five turns of its table, played by the same flow with each turn's own rules; the three quests rotate;
 // the rotation setting is never evidence and is recovered from the runtime's own record.
 import { readRoyalCompletions, royalProgress } from '../wardrobe';
-import { CHOICE_GAMES, QUEST_MISSIONS, QUEST_TURNS, clip, findItem, questTurns, rhymeAskId, validateQuests, type Kind } from './choiceContent';
-import { QUEST_KEY, createChoiceFlow, idleChoiceView, type ChoiceFlow } from './choiceFlow';
+import { CHOICE_GAMES, QUEST_MISSIONS, QUEST_TURNS, clip, findItem, questTurns, validateQuests, wordKey, type Kind } from './choiceContent';
+import { LIFT_MS, QUEST_KEY, createChoiceFlow, idleChoiceView, type ChoiceFlow } from './choiceFlow';
 import { LEARNER, hearOut, helped, testAudio, testClock, testWorld } from './testing';
 
+/** The how-to line: kept in the pack, never said (D237). */
 const HOW = clip('line.shared.hearThenStar');
 
+/** The world a test is in, for commit's clock. */
+let current: World | null = null;
 async function world() {
   const w = await testWorld();
   const clock = testClock();
@@ -19,7 +22,9 @@ async function world() {
     return flow;
   };
   const rotation = async () => JSON.parse((await w.runtime().settings(LEARNER))[QUEST_KEY] ?? 'null') as { finished: number; counted: string | null; current: string | null } | null;
-  return { ...w, clock, a, open, rotation };
+  const made = { ...w, clock, a, open, rotation };
+  current = made;
+  return made;
 }
 type World = Awaited<ReturnType<typeof world>>;
 
@@ -28,9 +33,12 @@ const right = (f: ChoiceFlow) => {
   return t.options.find((o) => o.value === String(findItem(t.itemId)!.correct))!.id;
 };
 const wrong = (f: ChoiceFlow) => f.view().task!.options.filter((o) => o.id !== right(f)).map((o) => o.id);
-const commit = async (f: ChoiceFlow, id: string) => {
+/** Tap to hear, let the word sound, tap again (D235); a chest or claps answer on the tap. */
+const commit = async (f: ChoiceFlow, id: string, w?: World) => {
   await f.tap(id);
-  if (f.view().task?.pickUp && f.view().stage === 'ask') await f.star();
+  if (!f.view().task?.pickUp || f.view().stage !== 'ask' || f.view().held !== id) return;
+  (w ?? current!).clock.advance(LIFT_MS);
+  await f.tap(id);
 };
 /** Play the turn on screen right, first try, and go on. */
 const turn = async (w: World, f: ChoiceFlow) => {
@@ -74,10 +82,11 @@ describe('the Royal Quest', () => {
           items.push(t.itemId);
           hearOut(w);
           if (t.pickUp) {
-            // A tap only picks up; the star commits.
+            // A first tap lifts and says the word; a second tap on it answers.
             await f.tap(right(f));
             expect(f.view()).toMatchObject({ stage: 'ask', held: right(f) });
-            await f.star();
+            w.clock.advance(LIFT_MS);
+            await f.tap(right(f));
           } else {
             await f.tap(right(f));
           }
@@ -105,7 +114,7 @@ describe('the Royal Quest', () => {
     }
   });
 
-  it('the how-to line is taught once in a quest, on its first picture turn, and a chest or clap turn never says it', async () => {
+  it('how to play is never said in a quest, on any kind of turn', async () => {
     const w = await world();
     try {
       const f = await w.open();
@@ -118,7 +127,7 @@ describe('the Royal Quest', () => {
         asks.push([kind, w.a.said.slice(from).flat().includes(HOW)]);
         await turn(w, f);
       }
-      expect(asks).toEqual([['rhyme', true], ['sort', false], ['hop', false], ['story', false], ['sort', false]]);
+      expect(asks).toEqual([['rhyme', false], ['sort', false], ['hop', false], ['story', false], ['sort', false]]);
       f.dispose();
     } finally {
       await w.done();
@@ -134,7 +143,8 @@ describe('the Royal Quest', () => {
       const first = f.view().task!;
       await commit(f, wrong(f)[0]!);
       expect(f.view()).toMatchObject({ stage: 'ask', miss: 1, listening: true, task: { itemId: first.itemId } });
-      expect(w.a.last()).toEqual(['effect:retry', clip('line.shared.retry'), clip(rhymeAskId(first.word!))]);
+      // Only the word again, held (D236).
+      expect(w.a.last()).toEqual(['effect:retry', wordKey(first.word!)]);
       w.a.finish();
       await commit(f, right(f));
       await f.next();

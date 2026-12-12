@@ -2,7 +2,8 @@
 // (layout.ts) and calls the flow's actions; it decides nothing about right or wrong.
 //
 // The ask is a picture and a spoken word; the letters stand on pins or flags in the reading typeface.
-// While the game is talking the letters and Help wait (they still show a press) and the ear glows. After
+// While the game says the word the letters stay at full strength but take no answer (they show a press,
+// D236), Help waits and the ear glows. After
 // a right letter the lane is the toy: tap it to aim, or tap a pin or flag. Print comes after sound: the
 // word is printed only once its question is answered. Reduced Motion: nothing travels, shakes or pulses.
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
@@ -156,6 +157,8 @@ export function LetterGameScreen({ runtime, learnerId, game, audio, still, width
       <Text testID="game-line" accessibilityLiveRegion="polite" style={[s.line, { fontSize: L.text.w < 150 ? 16 : 20, lineHeight: L.text.w < 150 ? 20 : 25 }, font.bold]}>{line}</Text>
       {/* Shown while the ask is said, and while a rung of help is: both are "listen first". */}
       {asking && (v.listening || v.helping) ? <ListeningBadge testID="game-listening" label={label('listening')} heard={heard} still={still} font={font} /> : null}
+      {/* The hold (D236), for the browser checks: the game is saying the word. */}
+      {asking && v.listening ? <View testID="game-holding" pointerEvents="none" style={s.holding} /> : null}
       {asking && v.hint && !v.listening ? <View testID="game-revealed" accessibilityLabel={label('hint', { letter: v.hint })} style={s.hint}><Text style={[s.hintLetter, font.bold]}>{v.hint}</Text></View> : null}
       {answered && word ? <Text testID="game-word" style={[s.word, { fontSize: L.word, lineHeight: Math.round(L.word * 1.25) }, font.bold]}><Text style={s.gold}>{word[0]}</Text>{word.slice(1)}</Text> : null}
     </View>
@@ -179,10 +182,10 @@ export function LetterGameScreen({ runtime, learnerId, game, audio, still, width
       const fallen = down.includes(i);
       const tried = v.tried.includes(o.id);
       const shine = (answered && v.target === i) || (asking && v.shown === o.id);
-      // SHOW ME: only the shining letter can be chosen. The others wait.
+      // SHOW ME: only the shining letter can be chosen. The others wait (faded). During the ask they are held, at full strength.
       const aside = asking && v.shown !== null && v.shown !== o.id;
       return <Target key={o.id} rect={rect} golf={golf} letter={o.letter} letterSize={L.letter} font={font} still={still}
-        fallen={fallen} tried={tried} shine={shine} waiting={asking && (v.listening || aside)}
+        fallen={fallen} tried={tried} shine={shine} waiting={aside}
         shake={o.id === lastTried ? v.miss : 0}
         bounce={asking && v.shown === o.id}
         locked={(asking && (v.listening || aside)) || (playing && v.settling)} onLocked={asking && v.listening ? onLocked : undefined} disabled={fallen || v.stage === 'cleared' || (asking && tried)}
@@ -264,6 +267,7 @@ const s = StyleSheet.create({
   letter: { position: 'absolute', textAlign: 'center', color: P.ink, fontWeight: '800', includeFontPadding: false },
   triedLetter: { opacity: 0.35 },
   waiting: { opacity: 0.6 },
+  holding: { position: 'absolute', width: 1, height: 1, opacity: 0 },
   fallen: { opacity: 0.85 },
   ball: { position: 'absolute', zIndex: 4 },
   ballWaiting: { opacity: 0.55 },

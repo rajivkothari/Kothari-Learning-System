@@ -1666,12 +1666,18 @@ async function playToEnd(page, { reloadAfterJobs }) {
       if ((await testIds('choice-print-')).length) throw new Error(`${play}: a word is printed while its question is open`);
       // A story turn has its book (the whole story again) and never a sentence's picture left over once the telling is done.
       if (seen.item.startsWith('story-') && !(await has('choice-book'))) throw new Error(`${play}: no book on a story turn`);
-      const pickUp = await has('choice-star');
+      // Rhymes and stories: tap to hear, tap again to choose (D235). The second tap counts once the word has sounded a
+      // moment; a tap during the hold lifts silently and the word comes when the hold ends, so tap again until it takes.
+      const pickUp = /^(rhyme|story)-/.test(seen.item);
       const commit = async (value) => {
         await tap(byId(`choice-option-${value}`));
         if (pickUp) {
           await k.waitForSelector(`[data-testid="choice-held-${value}"]`, { timeout: 5_000 });
-          await tap(byId('choice-star'));
+          for (let n = 0; n < 40; n++) {
+            await k.waitForTimeout(700);
+            if ((await has('choice-next')) || (await disabled(`choice-option-${value}`))) break;
+            await tap(byId(`choice-option-${value}`));
+          }
         }
         await k.waitForTimeout(400);
       };

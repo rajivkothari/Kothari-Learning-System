@@ -9,8 +9,9 @@
 // game is talking record nothing.
 //
 // Timing is the part a child playtest forced (docs/magical-kingdom/REBUILD_SPEC.md "Voice and timing"):
-// the letters and Help are held while the first ask of a word, or the ask after a miss, is being said;
-// a reminder comes only in the quiet; and a game that closes hushes only its own speech.
+// the letters and Help are held while the first ask of a word, or the ask after a miss, is being said
+// (it ends on the word, so the whole ask is what must be heard, D236); one reminder comes only in the
+// quiet; and a game that closes hushes only its own speech.
 //
 // Pure: no React. The screen renders view() and calls the actions; tests drive it over a real runtime.
 import type { MissionView } from '../../../engine';
@@ -18,9 +19,13 @@ import type { GameRuntime } from '../../../runtime/gameRuntime';
 import { GAMES, turnsOf, voices, type GameId, type LineKey } from './content';
 import { bowl, putt, spots } from './play';
 
-/** The quiet before a reminder, and how many reminders one stretch of quiet gets. */
+/** The quiet before a reminder, and how many reminders one stretch of quiet gets: the Word Garden and the ice bridge. */
 export const REMIND_MS = 12_000;
 export const MAX_REMINDERS = 2;
+/** The royal games (letter and picture games) wait longer and remind once, then the ear glows silently (D237). */
+export const GAME_REMIND_MS = 20_000;
+export const GAME_REMINDERS = 1;
+export const GAME_REMINDING = { ms: GAME_REMIND_MS, max: GAME_REMINDERS } as const;
 /** No clip sequence is trusted to hold the game longer than this, whatever the player reports. */
 export const SPEECH_CAP_MS = 30_000;
 /** A clip still sounding at the cap gets this much longer; then it has stalled: it is hushed, and the game goes on to its reminders. */
@@ -28,10 +33,10 @@ export const STALL_MS = 10_000;
 /**
  * Gaps: between clips, between a story's sentences, and in help. A story's sentences were 750 ms apart;
  * with each clip's own 150 ms tail and the Comfort pace that was close to a second of nothing, four
- * times in a telling, while every control is held. 450 ms still reads as a new sentence.
+ * times in a telling, while every control is held. 300 ms still reads as a new sentence (D236; it was 450).
  */
 export const GAP_MS = 400;
-export const STORY_GAP_MS = 450;
+export const STORY_GAP_MS = 300;
 export const HELP_GAP_MS = 450;
 /**
  * Help is held while the rung it just gave is being said, and for at least this long after the press:
@@ -302,7 +307,8 @@ export interface GameIdle {
  * because sound cannot play (then it is not counted); `nudge(on)` shows the ear's slow glow once the
  * reminders are used up, until the next touch. A reminder never starts while anything is sounding.
  */
-export function createGameIdle(audio: GameAudio, wait: Wait, on: { open(): boolean; remind(): boolean | void; nudge(on: boolean): void }): GameIdle {
+export function createGameIdle(audio: GameAudio, wait: Wait, on: { open(): boolean; remind(): boolean | void; nudge(on: boolean): void; reminders?: { ms: number; max: number } }): GameIdle {
+  const { ms, max } = on.reminders ?? { ms: REMIND_MS, max: MAX_REMINDERS };
   let count = 0;
   let cancel: (() => void) | null = null;
   const clear = () => {
@@ -312,11 +318,11 @@ export function createGameIdle(audio: GameAudio, wait: Wait, on: { open(): boole
   const arm = () => {
     clear();
     if (!on.open()) return;
-    if (count >= MAX_REMINDERS) {
+    if (count >= max) {
       on.nudge(true);
       return;
     }
-    cancel = wait(REMIND_MS, () => {
+    cancel = wait(ms, () => {
       cancel = null;
       if (!on.open()) return;
       if (audio.busy?.()) {
@@ -324,7 +330,7 @@ export function createGameIdle(audio: GameAudio, wait: Wait, on: { open(): boole
         return;
       }
       count++;
-      // A reminder that was not said because sound cannot play is not one of the two.
+      // A reminder that was not said because sound cannot play is not counted.
       if (on.remind() === false) count--;
     });
   };
@@ -381,6 +387,8 @@ export function createGameSpeech(audio: GameAudio, wait: Wait, on: {
   listening(held: boolean): void;
   helping?(held: boolean): void;
   nudge(on: boolean): void;
+  /** How long the quiet before a reminder is, and how many (default REMIND_MS, MAX_REMINDERS). */
+  reminders?: { ms: number; max: number };
   /**
    * The game's content is sound (a word to hear, a rhyme, a told story): it cannot be played while sound
    * cannot play. An ask that could not sound, or was cut because sound went away, stays owed and held
@@ -437,7 +445,7 @@ export function createGameSpeech(audio: GameAudio, wait: Wait, on: {
     listening();
     return true;
   };
-  const idle = createGameIdle(audio, wait, { open: () => !disposed && !waiting && on.open(), remind: () => (deaf() ? false : on.remind()), nudge: on.nudge });
+  const idle = createGameIdle(audio, wait, { open: () => !disposed && !waiting && on.open(), remind: () => (deaf() ? false : on.remind()), nudge: on.nudge, reminders: on.reminders });
   const talk = createGameVoice(audio, wait, {
     hold: (value) => {
       voiceHold = value;
@@ -686,6 +694,7 @@ export function createLetterGameFlow(opts: {
     helping: (held) => set({ helping: held }),
     // The word is only said, never printed: with no sound there is nothing to answer.
     byEar: true,
+    reminders: GAME_REMINDING,
     nudge: (on) => {
       if (v.nudge !== on) set({ nudge: on });
     },
@@ -874,9 +883,10 @@ export function createLetterGameFlow(opts: {
           show(res.view);
           announce();
         } else {
-          // A miss greys the letter and keeps the same word: it never gets easier.
+          // A miss greys the letter and keeps the same word: it never gets easier. Then only the ask again, held
+          // (it ends on the word, D236); the printed line still says to try again.
           set({ tried: v.tried.includes(optionId) ? v.tried : [...v.tried, optionId], line: 'retry', miss: v.miss + 1, ...helpOf(res.view, word) });
-          speak(['effect:retry', voice('retry'), ...askKeys()], { hold: true });
+          speak(['effect:retry', ...askKeys()], { hold: true });
         }
         void persist();
       }),

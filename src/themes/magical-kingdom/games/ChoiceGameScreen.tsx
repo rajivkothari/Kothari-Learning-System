@@ -2,15 +2,16 @@
 // the pure layout (choiceLayout.ts) and calls the flow's actions; it decides nothing about right or wrong.
 //
 // The stage has two slots: what is asked (the word's picture, or the story's cover) and the answer's
-// frame (the picture picked up, the chest, the bunny on her stones, the book). Under it three opaque
-// choice tiles, in four states: live (pale blue), waiting while the game talks (cream, contents 60%),
-// tried (stone, 35%) and, once answered, not chosen (paper, 30%). Rhymes and Stories pick a picture up
-// and the gold star chooses it; Chests and Bunny answer on the tap. After the answer the frame is the toy
-// and the words are printed in the reading typeface with their gold endings or first letters.
-// Reduced Motion (`still`): nothing travels, bobs, shakes or pulses.
+// frame (the picture lifted, the chest, the bunny on her stones, the book). Under it three opaque choice
+// tiles, in four states: live (pale blue, full strength even while the game talks, D236), waiting (cream,
+// contents 60%: aside after SHOW ME, or held under the masher brake), tried (stone, 35%) and, once
+// answered, not chosen (paper, 30%). Rhymes and Stories: tap to hear, tap again to choose (D235); the
+// first picture lifted in a visit carries a gold ring and a "tap again" arrow. Chests and Bunny answer on
+// the tap. After the answer the frame is the toy and the words are printed in the reading typeface with
+// their gold endings or first letters. Reduced Motion (`still`): nothing travels, bobs, shakes or pulses.
 import { useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
-import Animated, { Easing, useAnimatedStyle, useSharedValue, withSequence, withTiming } from 'react-native-reanimated';
+import Animated, { Easing, useAnimatedStyle, useSharedValue, withRepeat, withSequence, withTiming } from 'react-native-reanimated';
 
 import type { GameRuntime } from '../../../runtime/gameRuntime';
 import { ActionButton, EAR_PAD, EarButton, HelpButton, TurnDots } from '../ui/GameControls';
@@ -79,7 +80,7 @@ export function ChoiceGameScreen({ runtime, learnerId, play, audio, still, width
   const v = useSyncExternalStore(flow?.subscribe ?? noop, flow?.view ?? (() => idle), () => idle);
   const L = useMemo(() => choiceLayout({ width, height, top, bottom, quest: play === 'quest', turns: v.turns }), [width, height, top, bottom, play, v.turns]);
   const font = useReadingFont();
-  // A tap on a held choice, the star or Help is answered by the listening badge, at once.
+  // A tap on a held choice or Help is answered by the listening badge, at once.
   const { heard, onLocked } = useHeldTaps();
 
   // Sound is off: the game pauses to say why. Underneath, the flow holds its question and takes no answer.
@@ -126,6 +127,8 @@ export function ChoiceGameScreen({ runtime, learnerId, play, audio, still, width
 
   return <View testID={`choice-game-${play}`} style={StyleSheet.absoluteFill} pointerEvents="box-none">
     {t ? <View testID={`choice-item-${t.itemId}`} pointerEvents="none" style={s.marker} /> : null}
+    {/* The hold (D236), for the browser checks: the game is saying what must be heard to answer. */}
+    {asking && v.listening ? <View testID="choice-holding" pointerEvents="none" style={s.marker} /> : null}
 
     {/* The bar: the ear, the line, and the turns (dots, or the quest's path). */}
     <View style={[s.bar, at(L.bar)]} />
@@ -167,22 +170,17 @@ export function ChoiceGameScreen({ runtime, learnerId, play, audio, still, width
       const tried = v.tried.includes(o.id);
       const chosen = answer?.optionId === o.id;
       const aside = asking && v.shown !== null && v.shown !== o.id;
-      const state: TileState = answer ? (chosen ? 'chosen' : 'unchosen') : tried ? 'tried' : asking && (v.listening || aside) ? 'waiting' : 'live';
-      return <Tile key={o.id} rect={rect} option={o} kind={kind} index={i} state={state} word={words ? wordPrint(o.value) : null} printSize={L.print} held={v.held === o.id} shine={asking && v.shown === o.id}
+      // During the hold the pictures stay live (a tap lifts one, silently); chests and claps show their press. The masher brake holds and fades them all.
+      const hush = asking && v.listening && (v.braked || !t?.pickUp);
+      const state: TileState = answer ? (chosen ? 'chosen' : 'unchosen') : tried ? 'tried' : asking && (aside || (v.braked && v.listening)) ? 'waiting' : 'live';
+      return <Tile key={o.id} rect={rect} option={o} kind={kind} index={i} state={state} word={words ? wordPrint(o.value) : null} printSize={L.print} held={v.held === o.id} cue={asking && v.cue === o.id} shine={asking && v.shown === o.id}
         shake={o.id === lastTried ? v.miss : 0} still={still} font={font}
-        locked={asking && (v.listening || aside)} onLocked={v.listening ? onLocked : undefined} disabled={!asking || tried} onPress={() => void flow.tap(o.id)} />;
+        locked={asking && (aside || hush)} onLocked={hush ? onLocked : undefined} disabled={!asking || tried} onPress={() => void flow.tap(o.id)} />;
     })}
 
-    {/* The action row: Help, and the star that chooses (or Next once answered). */}
+    {/* The action row: Help, and Next once answered (where the star stood before D235). */}
     {asking ? <View style={[s.abs, s.centre, at(L.help)]} pointerEvents="box-none">
       <HelpButton testID="choice-help" label={v.nextHelp?.demonstrated ? label('showMe') : label('help')} width={L.help.w} locked={v.listening || v.helping || v.settling} onLocked={v.listening || v.helping ? onLocked : undefined} speaking={v.helping} disabled={!v.nextHelp && !v.helping} onPress={() => void flow.help()} />
-    </View> : null}
-    {asking && t?.pickUp ? <View style={[s.abs, s.centre, { left: L.star.x - EAR_PAD, top: L.star.y - EAR_PAD }]}>
-      <Glow on={held !== null && !v.listening} still={still} radius={L.star.w / 2}>
-        <Pressable testID="choice-star" accessibilityLabel={label('star')} locked={v.listening} onLocked={onLocked} onPress={() => void flow.star()} style={[s.star, { width: L.star.w, height: L.star.h, borderRadius: L.star.w / 2 }, held ? s.starReady : null]}>
-          <View style={v.listening ? s.dim60 : null}><MagicIcon kind="star" size={Math.round(L.star.w * 0.78)} /></View>
-        </Pressable>
-      </Glow>
     </View> : null}
     {v.stage === 'reward' ? <View style={[s.abs, s.centre, at(L.next)]} pointerEvents="box-none">
       <ActionButton testID="choice-next" label={label('next')} icon="arrow" width={L.next.w} locked={v.settling} onPress={() => void flow.next()} />
@@ -387,8 +385,8 @@ function Book({ size, stars, pulse, still }: { size: number; stars: number; puls
 
 type TileState = 'live' | 'waiting' | 'tried' | 'chosen' | 'unchosen';
 /** A choice tile: always opaque; only its contents fade. */
-function Tile({ rect, option, kind, index, state, word, printSize, held, shine, shake, still, font, locked, onLocked, disabled, onPress }: {
-  rect: Rect; option: ChoiceOption; kind: Kind; index: number; state: TileState; word: Print | null; printSize: number; held: boolean; shine: boolean; shake: number; still: boolean; font: ReadingFont; locked: boolean; onLocked?: () => void; disabled: boolean; onPress: () => void;
+function Tile({ rect, option, kind, index, state, word, printSize, held, cue, shine, shake, still, font, locked, onLocked, disabled, onPress }: {
+  rect: Rect; option: ChoiceOption; kind: Kind; index: number; state: TileState; word: Print | null; printSize: number; held: boolean; cue: boolean; shine: boolean; shake: number; still: boolean; font: ReadingFont; locked: boolean; onLocked?: () => void; disabled: boolean; onPress: () => void;
 }) {
   const x = useSharedValue(0);
   useEffect(() => {
@@ -407,7 +405,7 @@ function Tile({ rect, option, kind, index, state, word, printSize, held, shine, 
   const art = Math.min(rect.w, rect.h - (word ? Math.round(wordSize * 1.2) : 0)) - (word ? 10 : 18);
   const name = kind === 'sort' ? label('chest', { letter: option.value }) : kind === 'hop' ? label('claps', { count: option.value }) : label('option', { number: index + 1 });
   return <Pressable testID={`choice-option-${option.value}`} accessibilityLabel={name} accessibilityState={{ selected: held }} onPress={onPress} locked={locked} onLocked={onLocked} disabled={disabled}
-    style={[s.tile, TILE[state], held && s.tileHeld, shine && s.tileShine, at(rect)]}>
+    style={[s.tile, TILE[state], held && s.tileHeld, cue && s.tileCue, shine && s.tileShine, at(rect)]}>
     <Animated.View style={[s.tileArt, { opacity: FADE[state] }, moving]}>
       {kind === 'sort' ? <ChestTile size={art} letter={option.value} font={font} />
         : kind === 'hop' ? <Claps size={art} count={Number(option.value)} font={font} />
@@ -415,7 +413,21 @@ function Tile({ rect, option, kind, index, state, word, printSize, held, shine, 
       {word ? <PrintedWord p={word} size={wordSize} font={font} /> : null}
     </Animated.View>
     {shine ? <View testID="choice-shown" pointerEvents="none" style={s.shown}><MagicIcon kind="check" size={22} color={P.paper} /></View> : null}
+    {cue && !shine ? <TapAgain still={still} /> : null}
   </Pressable>;
+}
+
+/** The cue on the first picture lifted in a visit (D237): a small gold badge with an arrow pointing at the picture. It nods slowly (about 1 Hz); still under Reduced Motion. */
+function TapAgain({ still }: { still: boolean }) {
+  const y = useSharedValue(0);
+  useEffect(() => {
+    if (still) { y.set(0); return; }
+    y.set(withRepeat(withTiming(5, { duration: 500, easing: Easing.inOut(Easing.quad) }), -1, true));
+  }, [still, y]);
+  const nod = useAnimatedStyle(() => ({ transform: [{ translateY: y.get() }] }));
+  return <Animated.View testID="choice-cue" accessibilityLabel={label('choose')} pointerEvents="none" style={[s.cue, nod]}>
+    <View style={s.cueArrow}><MagicIcon kind="arrow" size={22} color={P.ink} /></View>
+  </Animated.View>;
 }
 const FADE: Record<TileState, number> = { live: 1, waiting: 0.6, tried: 0.35, chosen: 1, unchosen: 0.3 };
 
@@ -491,6 +503,9 @@ const s = StyleSheet.create({
   bookStar: { position: 'absolute' },
   tile: { position: 'absolute', borderRadius: 26, borderWidth: 3, alignItems: 'center', justifyContent: 'center', overflow: 'hidden', boxShadow: `0 4px 0 ${P.shadow}` },
   tileHeld: { borderColor: P.gold, borderWidth: 5 },
+  tileCue: { borderWidth: 6, boxShadow: `0 0 18px ${P.gold}` },
+  cue: { position: 'absolute', right: 6, top: 6, width: 34, height: 34, borderRadius: 17, backgroundColor: P.gold, borderWidth: 2, borderColor: P.bark, alignItems: 'center', justifyContent: 'center' },
+  cueArrow: { transform: [{ rotate: '90deg' }] },
   tileShine: { borderColor: P.gold, borderWidth: 6, backgroundColor: P.paper, boxShadow: `0 0 26px ${P.gold}` },
   shown: { position: 'absolute', right: 6, top: 6, width: 34, height: 34, borderRadius: 17, backgroundColor: P.gold, borderWidth: 2, borderColor: P.bark, alignItems: 'center', justifyContent: 'center' },
   storyPayoff: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 12 },
@@ -499,8 +514,6 @@ const s = StyleSheet.create({
   claps: { alignItems: 'center', justifyContent: 'center', gap: 2 },
   clapNumber: { color: P.deep, fontWeight: '800', includeFontPadding: false },
   clapRow: { flexDirection: 'row', gap: 4 },
-  star: { backgroundColor: P.cream, borderWidth: 3, borderColor: P.gold, alignItems: 'center', justifyContent: 'center', boxShadow: `0 4px 0 ${P.shadow}` },
-  starReady: { backgroundColor: P.paper },
   dim60: { opacity: 0.6 },
   endCard: { alignItems: 'center', gap: 16, backgroundColor: P.paper, borderRadius: 40, borderWidth: 3, borderColor: P.gold, padding: 24, boxShadow: `0 8px 22px ${P.shadow}` },
   endArt: { flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'center', gap: 12 },

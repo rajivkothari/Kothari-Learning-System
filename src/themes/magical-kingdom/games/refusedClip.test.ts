@@ -1,7 +1,7 @@
 /// <reference types="node" />
 // A clip the browser refuses to play (no user activation yet, a file that will not load) was not heard:
 // over the real player and the real browser clip, a refused telling ends at once, opens nothing it should
-// not, and never counts a story as told or the how-to line as taught.
+// not, and never counts a story as told.
 import { createRecordedClip } from '../audio/clip.web';
 import { createKingdomPlayback } from '../audio/playback';
 import { clip } from './choiceContent';
@@ -62,7 +62,7 @@ describe('a clip that could not play is not heard', () => {
     }
   });
 
-  it('Story Corner over that player: the story is not counted as told nor the how-to as taught, nothing stays locked, and the ear tells it again', async () => {
+  it('Story Corner over that player: the story is not counted as told, nothing stays locked, and the ear tells it again', async () => {
     const b = browser();
     const w = await testWorld();
     try {
@@ -80,7 +80,7 @@ describe('a clip that could not play is not heard', () => {
       clock.advance(5000);
       await settle();
       expect(b.played).toEqual([one]);
-      // The ear: the story was never heard, so it is told again (announced), and so is how to play after it.
+      // The ear: the story was never heard, so it is told again (announced).
       b.allow();
       b.played.length = 0;
       f.hear();
@@ -90,7 +90,8 @@ describe('a clip that could not play is not heard', () => {
         await settle();
         clock.advance(450);
       }
-      expect(b.played).toEqual([clip('line.story.intro'), one, two, three, clip(t.question!), clip('line.shared.hearThenStar')]);
+      // No how-to follows (D237).
+      expect(b.played).toEqual([clip('line.story.intro'), one, two, three, clip(t.question!)]);
       // Heard to their ends this time: the ear now asks only the question.
       b.played.length = 0;
       f.hear();

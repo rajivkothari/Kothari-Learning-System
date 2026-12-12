@@ -6,12 +6,11 @@
 import { readRoyalCompletions, royalProgress } from '../wardrobe';
 import type { GameId } from './content';
 import { GAMES, shownLine } from './content';
-import { HELP_GUARD_MS, MAX_REMINDERS, REMIND_MS, ROLL_MS, SPEECH_CAP_MS, STAGE_GUARD_MS, STALL_MS, createGameVoice, createLetterGameFlow, gameAudioFrom, idleGameView, type LetterGameFlow } from './flow';
+import { GAME_REMINDERS as MAX_REMINDERS, GAME_REMIND_MS as REMIND_MS, HELP_GUARD_MS, ROLL_MS, SPEECH_CAP_MS, STAGE_GUARD_MS, STALL_MS, createGameVoice, createLetterGameFlow, gameAudioFrom, idleGameView, type LetterGameFlow } from './flow';
 import { spots } from './play';
 import { LEARNER, helped, testAudio, testClock, testWorld } from './testing';
 
 const ASK = (word: string) => `voice:Find the first letter in ${word}.`;
-const RETRY = 'voice:Listen to the word. Try its first sound again.';
 const CLUE = 'voice:Say the word slowly. Listen at the beginning.';
 const GUIDED = 'voice:Look at the first letter beside the picture.';
 const PLAY = 'game:line.bowling.play';
@@ -123,7 +122,7 @@ describe('Ice Bowling and Garden Golf', () => {
     }
   });
 
-  it('a wrong letter greys, keeps the same word, says listen again with the ask, and the right one after it is a retry', async () => {
+  it('a wrong letter greys, keeps the same word, says only the ask again (it ends on the word), held, and the right one after it is a retry', async () => {
     const w = await world();
     try {
       const f = await w.open('bowling');
@@ -132,7 +131,7 @@ describe('Ice Bowling and Garden Golf', () => {
       const miss = wrong(f)[0]!;
       await f.choose(miss);
       expect(f.view()).toMatchObject({ stage: 'ask', word, tried: [miss], line: 'retry', miss: 1, listening: true, target: null });
-      expect(w.a.last()).toEqual(['effect:retry', RETRY, ASK(word)]);
+      expect(w.a.last()).toEqual(['effect:retry', ASK(word)]);
       // Held while it says so: a tap now is not an answer.
       await f.choose(right(f));
       expect(f.view().stage).toBe('ask');
@@ -297,7 +296,7 @@ describe('Ice Bowling and Garden Golf', () => {
     }
   });
 
-  it('reminds twice in the quiet, then the ear glows until the next touch; never over a clip, never once the letter is found', async () => {
+  it('reminds once, after 20 s of quiet, then the ear glows silently until the next touch; never over a clip, never once the letter is found', async () => {
     const w = await world();
     try {
       const f = await w.open('bowling');
@@ -308,32 +307,27 @@ describe('Ice Bowling and Garden Golf', () => {
       w.a.finish();
       w.clock.advance(REMIND_MS - 1);
       expect(w.a.said).toHaveLength(1);
-      w.clock.advance(1);
-      expect(w.a.said).toEqual([[ASK(word)], [ASK(word)]]);
-      // A reminder does not hold the letters.
-      expect(f.view()).toMatchObject({ listening: false, nudge: false });
-      w.clock.advance(REMIND_MS * 2);
-      expect(w.a.said).toHaveLength(2);
-      w.a.finish();
-      // Someone else's clip is sounding when the second is due: it waits for the quiet.
+      // Someone else's clip is sounding when it is due: it waits for the quiet.
       w.a.others(true);
-      w.clock.advance(REMIND_MS);
-      expect(w.a.said).toHaveLength(2);
+      w.clock.advance(1);
+      expect(w.a.said).toHaveLength(1);
       w.a.others(false);
       w.clock.advance(REMIND_MS);
-      expect(w.a.said).toHaveLength(3);
-      expect(MAX_REMINDERS).toBe(2);
-      expect(f.view().nudge).toBe(false);
+      expect(w.a.said).toEqual([[ASK(word)], [ASK(word)]]);
+      expect([REMIND_MS, MAX_REMINDERS]).toEqual([20_000, 1]);
+      // A reminder does not hold the letters.
+      expect(f.view()).toMatchObject({ listening: false, nudge: false });
       w.a.finish();
+      // That was the one: the ear glows, and nothing more is said.
       expect(f.view().nudge).toBe(true);
       w.clock.advance(REMIND_MS * 5);
-      expect(w.a.said).toHaveLength(3);
+      expect(w.a.said).toHaveLength(2);
       // A touch ends the glow and the count starts over.
       f.hear();
       expect(f.view().nudge).toBe(false);
       w.a.finish();
       w.clock.advance(REMIND_MS);
-      expect(w.a.said).toHaveLength(5);
+      expect(w.a.said).toHaveLength(4);
       w.a.finish();
       expect(await w.events()).toBe(0);
       // No reminder while the ball waits to be rolled.

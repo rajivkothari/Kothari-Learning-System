@@ -1,6 +1,7 @@
 // "Listen first": the badge under the printed line while the game says what must be heard. A tap on a held
-// control (a choice, the star, Help) is answered here at once: the badge turns gold and, unless pictures are
-// still, swells once. A held tap never gets silence, and never cuts the voice.
+// control (a chest, claps, a letter, Help, or any choice under the masher brake) is answered here at once:
+// the badge turns gold and, unless pictures are still, swells once. A held tap never gets silence, and never
+// cuts the voice. A picture tapped during the hold is not held: it lifts, silently (D236).
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { StyleSheet, Text } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, withSequence, withTiming } from 'react-native-reanimated';

@@ -47,14 +47,15 @@ export function GamesRoom({ width, height, top, bottom, onPlay, playable, onBloc
   const rows = Math.ceil(ROOM_GAMES.length / cols);
   // The lantern tower (D238): a column at the right of the cards in landscape, a band under them in portrait.
   const towerW = tower && cols === 3 ? Math.round(Math.min(h * TOWER_ASPECT, 440 * TOWER_ASPECT, w * 0.24)) : 0;
-  const band = tower && cols === 2 ? Math.round(clamp(h * 0.16, 90, 150)) : 0;
+  // The band is short, so its tower is the slim cut (towerLayout `TOWER_SLIM_BELOW`) and centres itself in the full width.
+  const band = tower && cols === 2 ? Math.round(clamp(h * 0.2, 100, 200)) : 0;
   const gw = towerW ? w - towerW - GAP : w;
   const gh = band ? h - band - GAP : h;
   const questH = Math.round(clamp(gh * 0.26, 110, 180));
   const cardW = Math.floor((gw - (cols - 1) * GAP) / cols);
   const cardH = Math.floor(clamp((gh - questH - GAP - (rows - 1) * GAP) / rows, 96, 230));
   const towerBox = towerW ? { x: x + gw + GAP, y, w: towerW, h: Math.round(Math.min(h, towerW / TOWER_ASPECT)) }
-    : band ? { x: x + Math.round((w - band * TOWER_ASPECT) / 2), y: y + h - band, w: Math.round(band * TOWER_ASPECT), h: band } : null;
+    : band ? { x, y: y + h - band, w, h: band } : null;
   const lights = useArrivalTower(tower, still, onTowerLight ?? noop);
   const pic = Math.round(Math.min(cardW * 0.5, cardH - 64, 130));
   const questPic = Math.round(Math.min(questH - 28, 130));

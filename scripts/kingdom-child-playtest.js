@@ -747,7 +747,8 @@ async function explorer(c) {
     const said = (await c.clips()).filter((k) => k.t0 >= t).map((k) => `${k.id.replace('games-v2:', '')}:${k.how}`);
     const after = await c.state();
     const attempts = (await c.records()).rows.filter((r) => r.type === 'attempt').length;
-    out.bookRetell = { said, pictureDuring: first(mid, 'choice-scene-')[0] ?? null, pictureTwo: first(midTwo, 'choice-scene-')[0] ?? null, heldDuring: first(mid, 'choice-option-').every((id) => mid.ids[id].off), liveAfter: first(after, 'choice-option-').some((id) => !after.ids[id].off), recorded: attempts - before, shot };
+    out.bookRetell = { said, pictureDuring: first(mid, 'choice-scene-')[0] ?? null, pictureTwo: first(midTwo, 'choice-scene-')[0] ?? null, // D236: a story's pictures stay live during a hold (a tap lifts silently), so the hold is read from its marker.
+      heldDuring: !!mid.ids['choice-holding'], liveAfter: !after.ids['choice-holding'] && first(after, 'choice-option-').some((id) => !after.ids[id].off), recorded: attempts - before, shot };
     if (!/line\.story\.intro:ended/.test(said[0] ?? '') || said.filter((x) => /^story\./.test(x) && x.endsWith(':ended')).length !== 3 || !/^q\./.test(said.at(-1) ?? '')) fail(c.who, `the book did not tell the whole story and then the question: ${said.join(' ')}`);
     if (out.bookRetell.pictureDuring !== 'choice-scene-1' || out.bookRetell.pictureTwo !== 'choice-scene-2') fail(c.who, `the book's retelling did not show each sentence's picture (${out.bookRetell.pictureDuring}, ${out.bookRetell.pictureTwo})`);
     if (!out.bookRetell.heldDuring || !out.bookRetell.liveAfter) fail(c.who, 'the book\'s retelling must hold the choices while it tells, and only then');

@@ -1,7 +1,8 @@
 // The lantern tower (DECISIONS.md D238): a castle tower of stone with 30 windows in 6 rows of 5 and a crown on top.
 // One window lights for each royal-game turn finished right, whatever help it took; nothing shows a number and
-// nothing unlocks. The stone, the crown and the dark windows are one vector canvas; a lit window is a gold view
-// over its dark one, so a window can light with a rising glow without another canvas. Reduced Motion (`still`):
+// nothing unlocks. The tower is a painting (assets/themes/magical-kingdom/tower/, D239) with every window dark; each
+// window's light is its own painted picture laid over the dark one, revealed from the sill up, so a window lights
+// with a rising glow and no canvas is needed. Reduced Motion (`still`):
 // windows light at once, the crown never pulses or sparkles, and a full tower's crown is simply lit.
 //
 // In a game (`useGameTower`): a slim tower in the action row; the next window rises in over RISE_MS alongside the
@@ -9,13 +10,16 @@
 // right answer. In the games room (`useArrivalTower`): the windows lit since the room last showed the tower light
 // one by one (five at most, the rest together first) with a soft place sound each, then `kingdom.tower.seen` is updated.
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { Image, StyleSheet, View } from 'react-native';
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withDelay, withSequence, withTiming } from 'react-native-reanimated';
 
 import type { TowerSource } from '../tower';
 import { magic as P } from './palette';
-import { ARRIVAL_STEP_MS, CROWN_PULSE_MS, RISE_MS, TOWER_COLS, TOWER_ROWS, archPath, arrivalPlan, crownEvent, crownLit, litWindows, towerGeometry, type Box } from './towerLayout';
-import { Canvas, Path, RoundedRect } from './Vector';
+import { ARRIVAL_STEP_MS, CROWN_PULSE_MS, RISE_MS, arrivalPlan, crownEvent, crownLit, litWindows, towerGeometry, type Box } from './towerLayout';
+
+const TOWER = require('../../../../assets/themes/magical-kingdom/tower/tower.png');
+const WINDOW_DARK = require('../../../../assets/themes/magical-kingdom/tower/window-dark.png');
+const WINDOW_LIT = require('../../../../assets/themes/magical-kingdom/tower/window-lit.png');
 
 /** Before the first window lights in the games room: the room has settled under the child's finger. */
 const ARRIVAL_LEAD_MS = 700;
@@ -40,48 +44,35 @@ export function LanternTower({ width, height, lit, from, delay, still, pulse = 0
   const g = useMemo(() => towerGeometry(width, height), [width, height]);
   const shown = litWindows(lit);
   const full = crownLit(lit);
-  const c = g.crown;
-  // Five points, the middle one tallest, on a band.
-  const crown = `M${c.x} ${c.y + c.h * 0.78} L${c.x} ${c.y + c.h * 0.3} L${c.x + c.w * 0.25} ${c.y + c.h * 0.55} L${c.x + c.w * 0.5} ${c.y} L${c.x + c.w * 0.75} ${c.y + c.h * 0.55} L${c.x + c.w} ${c.y + c.h * 0.3} L${c.x + c.w} ${c.y + c.h * 0.78} Z`;
-  const r = g.windows[0]!.w / 2;
   return <View testID={testID} pointerEvents="none" accessible={false} importantForAccessibility="no-hide-descendants" style={{ width, height }}>
     <CrownGlow box={g.crown} full={full} pulse={pulse} still={still} />
-    <Canvas style={{ width, height }} pointerEvents="none">
-      <RoundedRect x={g.body.x} y={g.body.y} width={g.body.w} height={g.body.h} r={Math.max(2, g.body.w * 0.05)} color={P.stone} />
-      <RoundedRect x={g.body.x} y={g.body.y} width={g.body.w} height={g.body.h} r={Math.max(2, g.body.w * 0.05)} color={P.stoneEdge} style="stroke" strokeWidth={Math.max(1, width * 0.025)} />
-      {g.merlons.map((m, i) => <RoundedRect key={i} x={m.x} y={m.y} width={m.w} height={m.h + 1} r={1} color={P.stoneEdge} />)}
-      <RoundedRect x={g.cap.x} y={g.cap.y} width={g.cap.w} height={g.cap.h} r={Math.max(1, g.cap.h * 0.25)} color={P.stoneEdge} />
-      <Path path={crown} color={full ? P.gold : P.edge} />
-      {/* Stone courses between the rows of windows, on a tower big enough to show them. */}
-      {width >= 90 ? Array.from({ length: TOWER_ROWS - 1 }, (_, k) => {
-        const a = g.windows[k * TOWER_COLS]!, b = g.windows[(k + 1) * TOWER_COLS]!;
-        const y = (a.y + b.y + b.h) / 2;
-        return <Path key={k} path={`M${g.body.x + 3} ${y} L${g.body.x + g.body.w - 3} ${y}`} color={P.stoneEdge} style="stroke" strokeWidth={1.5} />;
-      }) : null}
-      <Path path={archPath(g.door)} color={P.bark} />
-      {g.windows.map((b, i) => <Path key={i} path={archPath(b)} color={P.deep} />)}
-    </Canvas>
-    {g.windows.slice(0, shown).map((b, i) => <TowerWindow key={i} box={b} radius={r} animate={i >= from && !still} delay={delay?.(i) ?? 0} />)}
+    <View style={[s.reveal, { left: g.clip.x, top: g.clip.y, width: g.clip.w, height: g.clip.h }]}>
+      <Image source={TOWER} style={[s.abs, { left: 0, top: 0, width: g.art.w, height: g.art.h }]} resizeMode="stretch" />
+    </View>
+    {g.windows.map((b, i) => <Image key={i} source={WINDOW_DARK} style={[s.abs, { left: b.x, top: b.y, width: b.w, height: b.h }]} resizeMode="stretch" />)}
+    {g.windows.slice(0, shown).map((b, i) => <TowerWindow key={i} box={b} animate={i >= from && !still} delay={delay?.(i) ?? 0} />)}
     <CrownSpark box={g.crown} sparkle={sparkle} still={still} />
     {/* For the browser checks: how many windows are lit (never shown). */}
     <View testID={`${testID}-lit-${shown}`} style={s.marker} />
   </View>;
 }
 
-function TowerWindow({ box, radius, animate, delay }: { box: Box; radius: number; animate: boolean; delay: number }) {
+function TowerWindow({ box, animate, delay }: { box: Box; animate: boolean; delay: number }) {
   const p = useSharedValue(animate ? 0 : 1);
   useEffect(() => {
     if (animate) p.set(withDelay(delay, withTiming(1, { duration: RISE_MS, easing: Easing.out(Easing.quad) })));
     // Only on first appearance: a window lit once stays lit.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
-  // The gold rises from the sill; a soft glow grows around it.
+  // The painted light is uncovered from the sill up; a soft glow grows around it.
   const fill = useAnimatedStyle(() => ({ top: box.y + box.h * (1 - p.get()), height: box.h * p.get() }));
-  const halo = useAnimatedStyle(() => ({ opacity: 0.45 * p.get() }));
-  const pad = Math.max(1.5, box.w * 0.35);
+  const halo = useAnimatedStyle(() => ({ opacity: 0.35 * p.get() }));
+  const pad = Math.max(1.5, box.w * 0.3);
   return <>
-    <Animated.View style={[s.halo, { left: box.x - pad, top: box.y - pad, width: box.w + 2 * pad, height: box.h + 2 * pad, borderRadius: radius + pad }, halo]} />
-    <Animated.View style={[s.lit, { left: box.x, width: box.w, borderTopLeftRadius: radius, borderTopRightRadius: radius }, fill]} />
+    <Animated.View style={[s.halo, { left: box.x - pad, top: box.y - pad, width: box.w + 2 * pad, height: box.h + 2 * pad, borderRadius: box.w / 2 + pad }, halo]} />
+    <Animated.View style={[s.reveal, { left: box.x, width: box.w }, fill]}>
+      <Image source={WINDOW_LIT} style={[s.abs, { left: 0, bottom: 0, width: box.w, height: box.h }]} resizeMode="stretch" />
+    </Animated.View>
   </>;
 }
 
@@ -171,7 +162,8 @@ export function useArrivalTower(source: TowerSource | undefined, still: boolean,
 }
 
 const s = StyleSheet.create({
-  lit: { position: 'absolute', backgroundColor: P.gold },
+  abs: { position: 'absolute' },
+  reveal: { position: 'absolute', overflow: 'hidden' },
   halo: { position: 'absolute', backgroundColor: P.gold },
   crownGlow: { position: 'absolute', backgroundColor: P.gold },
   spark: { position: 'absolute', backgroundColor: P.cream, borderWidth: 1, borderColor: P.gold },

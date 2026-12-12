@@ -5,15 +5,17 @@ const overlaps = (a: Box, b: Box) => a.x < b.x + b.w && b.x < a.x + a.w && a.y <
 
 describe('the lantern tower layout (D238)', () => {
   // The slim tower at 375 and on wide screens, and the full tower in the games room.
-  for (const [w, h] of [[44, 96], [72, 96], [72, 64], [110, 180], [200, 360]] as [number, number][]) {
+  for (const [w, h] of [[44, 96], [72, 96], [72, 64], [110, 180], [170, 440], [200, 360]] as [number, number][]) {
     it(`${w}x${h}: thirty windows in six rows of five, inside the body, apart, lit bottom row first`, () => {
       const g = towerGeometry(w, h);
       const box = { x: 0, y: 0, w, h };
-      for (const r of [g.crown, g.cap, g.body, g.door, ...g.merlons, ...g.windows]) expect(inside(r, box)).toBe(true);
+      for (const r of [g.clip, g.crown, g.panel, ...g.windows]) expect(inside(r, box)).toBe(true);
+      for (const r of [g.crown, g.panel]) expect(inside(r, g.clip)).toBe(true);
+      // A slim tower (a game's corner) cuts the door off so the windows read larger; a tall one shows it all.
+      expect(g.clip.h < g.art.h).toBe(h < 240);
       expect(g.windows).toHaveLength(TOWER_WINDOWS);
       for (const r of g.windows) {
-        expect(inside(r, g.body)).toBe(true);
-        expect(overlaps(r, g.door)).toBe(false);
+        expect(inside(r, g.panel)).toBe(true);
         expect(r.w).toBeGreaterThan(0);
       }
       g.windows.forEach((a, i) => g.windows.forEach((b, j) => { if (i < j) expect(overlaps(a, b)).toBe(false); }));
@@ -21,9 +23,9 @@ describe('the lantern tower layout (D238)', () => {
       expect(g.windows[1]!.x).toBeGreaterThan(g.windows[0]!.x);
       expect(g.windows[TOWER_COLS]!.y).toBeLessThan(g.windows[0]!.y);
       expect(g.windows[TOWER_WINDOWS - 1]!.y).toBeLessThan(g.windows[TOWER_WINDOWS - TOWER_COLS - 1]!.y);
-      // The crown sits on top of the body; the tower stands on the box's floor.
-      expect(g.crown.y + g.crown.h).toBeLessThanOrEqual(g.body.y + 0.05);
-      expect(g.body.y + g.body.h).toBeCloseTo(h, 0);
+      // The crown sits above the windows; the tower stands on the box's floor.
+      expect(g.crown.y + g.crown.h).toBeLessThanOrEqual(g.panel.y + 0.05);
+      expect(g.clip.y + g.clip.h).toBeCloseTo(h, 0);
     });
   }
 

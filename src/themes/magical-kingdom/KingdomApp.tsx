@@ -171,8 +171,9 @@ export function KingdomApp({ onExit, learnerId = DEFAULT_KINGDOM_LEARNER }: { on
   const backdrop: keyof typeof ART = words ? 'garden' : inGame ? backdropOf(place) : place === 'games' ? 'castle' : v.room;
   const giftOpen = live && v.newGifts.length > 0 && !dialog && !inGame && !words && v.room === 'castle';
   const gifts = v.newGifts.join(' ');
-  // A window lighting in the games room: the soft place sound (an effect, so it never cuts speech; refused while a voice speaks).
-  const towerTick = useCallback(() => { if (!quiet && foreground) effects.current?.play('place'); }, [quiet, foreground]);
+  // A window lighting in the games room: the soft place sound. Skipped while anything sounds, so it never cuts a tap's
+  // tick, a voice or the tick before it (effects share one channel).
+  const towerTick = useCallback(() => { if (!quiet && foreground && !effects.current?.busy()) effects.current?.play('place'); }, [quiet, foreground]);
   const sayGift = useCallback(() => { if (!quiet && foreground) effects.current?.sequence(['effect:gift', `voice:${WARDROBE.copy.newGift}`], 250); }, [quiet, foreground]);
   // "A royal gift for you!" is said when the dialog appears, and never over a game (the dialog waits for the room).
   // After a reload with the dialog open the browser's sound waits for a first touch: the line is said at that touch if the dialog is still open (director/gift.ts).

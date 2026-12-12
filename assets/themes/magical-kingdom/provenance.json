@@ -7,9 +7,64 @@
   "promptBriefs": "docs/magical-kingdom/ART_PROMPTS.md",
   "characterNote": "Original invented cartoon concept; no photograph or real likeness reference",
   "assets": [
-    { "path": "assets/themes/magical-kingdom/castle.png", "sourceOutput": "exec-af70f667-f88c-4d8a-8dde-cf27b4e9649b.png", "width": 1536, "height": 1024, "sha256": "893616d016e29b0b289364c39b1d5417eef54a00623a1c9a967c2da0897c9911" },
-    { "path": "assets/themes/magical-kingdom/ice.png", "sourceOutput": "exec-e66cd498-9ba8-4826-8ae8-f8ca469642f6.png", "width": 1536, "height": 1024, "sha256": "08a12e5b9707691429d6f8c1dfc449bb0a7f6de579586a138eefeafdb06e83ff" },
-    { "path": "assets/themes/magical-kingdom/garden.png", "sourceOutput": "exec-d889063a-f421-45c5-99f8-ef479609b707.png", "width": 1536, "height": 1024, "sha256": "f23ceea61f621f77ea3193b4fc67e957a8b35a677b23a8be5d8331a8eedf0b22" },
-    { "path": "assets/themes/magical-kingdom/princess-concept.png", "sourceOutput": "exec-432943cb-ae74-414b-9f61-a2de7abd4d20.png", "width": 1024, "height": 1536, "transparent": true, "sha256": "5425714693b7bc426ca7959d3f81635bcda1cf645e8d8c1fcc773f67ce473650" }
+    {
+      "path": "assets/themes/magical-kingdom/castle.png",
+      "sourceOutput": "exec-af70f667-f88c-4d8a-8dde-cf27b4e9649b.png",
+      "width": 1536,
+      "height": 1024,
+      "sha256": "893616d016e29b0b289364c39b1d5417eef54a00623a1c9a967c2da0897c9911"
+    },
+    {
+      "path": "assets/themes/magical-kingdom/ice.png",
+      "sourceOutput": "exec-e66cd498-9ba8-4826-8ae8-f8ca469642f6.png",
+      "width": 1536,
+      "height": 1024,
+      "sha256": "08a12e5b9707691429d6f8c1dfc449bb0a7f6de579586a138eefeafdb06e83ff"
+    },
+    {
+      "path": "assets/themes/magical-kingdom/garden.png",
+      "sourceOutput": "exec-d889063a-f421-45c5-99f8-ef479609b707.png",
+      "width": 1536,
+      "height": 1024,
+      "sha256": "f23ceea61f621f77ea3193b4fc67e957a8b35a677b23a8be5d8331a8eedf0b22"
+    },
+    {
+      "path": "assets/themes/magical-kingdom/princess-concept.png",
+      "sourceOutput": "exec-432943cb-ae74-414b-9f61-a2de7abd4d20.png",
+      "width": 1024,
+      "height": 1536,
+      "transparent": true,
+      "sha256": "5425714693b7bc426ca7959d3f81635bcda1cf645e8d8c1fcc773f67ce473650"
+    },
+    {
+      "path": "assets/themes/magical-kingdom/tower/tower.png",
+      "tool": "Canva generate-image, then Canva remove-background (Canva connector, 2026-12-12)",
+      "prompt": "A single tall fairy-tale castle tower, front view, centered, full height from base to crown, plain white background. Soft painted storybook style: pale lavender and blush-pink stone, warm gold trim, crenellated battlements, a gold crown on top, an arched wooden door with gold hinges, climbing pink roses at the base. The front face between door and battlements is a broad plain stone panel with no windows. Symmetrical, no ground, no shadow, no text.",
+      "processing": "Background removed in Canva; placed alone on a 1000x1500 Canva page (design DAHdgPYsFyU) and exported as transparent PNG; trimmed to the painting's alpha bounds. No other edits.",
+      "width": 549,
+      "height": 1421,
+      "transparent": true,
+      "sha256": "a1c667928a1597087d706ea04b8374a0a5d7a126afef4c4dda819d8cc55c4c7a"
+    },
+    {
+      "path": "assets/themes/magical-kingdom/tower/window-dark.png",
+      "tool": "Canva generate-image, then Canva remove-background (Canva connector, 2026-12-12)",
+      "prompt": "Two small fairy-tale castle tower windows side by side, plain white background. Identical narrow arched windows, thin warm gold frame, small pale stone sill. Soft painted storybook style. Left unlit, deep dusky violet glass; right lit with a warm golden lantern glow. Front view, no text.",
+      "processing": "Background removed in Canva; cut from the background-removed preview (199x150) as the left window. The full-resolution export (design DAHdgH8Fe_4) repainted the content and was not used. Low resolution: replace with a full-size sprite when one is made.",
+      "width": 46,
+      "height": 120,
+      "transparent": true,
+      "sha256": "564951dcc7491299b51c96036ef7b01b263bd3b7e934dcd62eaedb74ba45e7c3"
+    },
+    {
+      "path": "assets/themes/magical-kingdom/tower/window-lit.png",
+      "tool": "Canva generate-image, then Canva remove-background (Canva connector, 2026-12-12)",
+      "prompt": "Same generation as window-dark.png (the right, lit window).",
+      "processing": "Cut from the same background-removed preview as the right window. Same low-resolution note.",
+      "width": 46,
+      "height": 119,
+      "transparent": true,
+      "sha256": "831bebfeddaca13a94e5686bfbb1b98df8d65870c57a4ccae6726fd69b939329"
+    }
   ]
 }

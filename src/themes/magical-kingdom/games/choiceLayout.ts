@@ -38,6 +38,8 @@ export interface ChoiceLayout {
   help: Rect;
   star: Rect;
   next: Rect;
+  /** The slim lantern tower (D238), at the right end of the action row. */
+  tower: Rect;
 }
 
 const MIN_TOUCH_PT = 64;
@@ -163,15 +165,19 @@ export function choiceLayout({ width, height, top, bottom, quest, turns = 4 }: {
   const helpW = width < 420 ? 76 : 200;
   const help: Rect = { x: actions.x, y: actions.y + round((actionH - MIN_TOUCH_PT) / 2), w: helpW, h: MIN_TOUCH_PT };
   const restX = help.x + helpW + GAP;
-  const restW = actions.x + actions.w - restX;
+  // The slim lantern tower (D238) takes the right end of the row; Next is centred in what lies between.
+  // 72 wide when Next keeps at least 160 beside it, else 44 (a phone, or the narrow row beside the stage).
+  const towerW = width >= 420 && actions.x + actions.w - restX - 72 - GAP >= 160 ? 72 : 44;
+  const tower: Rect = { x: actions.x + actions.w - towerW, y: actions.y, w: towerW, h: actionH };
+  const restW = tower.x - GAP - restX;
   const centre = Math.max(restX + STAR_SIZE / 2, Math.min(actions.x + actions.w / 2, restX + restW / 2 + 0));
   const star: Rect = { x: round(Math.min(centre - STAR_SIZE / 2, actions.x + actions.w - STAR_SIZE)), y: actions.y, w: STAR_SIZE, h: STAR_SIZE };
   const nw = Math.min(240, restW);
-  const next: Rect = { x: round(Math.min(Math.max(restX, centre - nw / 2), actions.x + actions.w - nw)), y: actions.y + round((actionH - 68) / 2), w: nw, h: 68 };
+  const next: Rect = { x: round(Math.min(Math.max(restX, centre - nw / 2), restX + restW - nw)), y: actions.y + round((actionH - 68) / 2), w: nw, h: 68 };
 
   return {
     side, bar, ear, text, dots, path, pathRow, stones, castle, stage, slots,
     printH, print: round(printH * 0.72),
-    choices, actions, help, star, next,
+    choices, actions, help, star, next, tower,
   };
 }

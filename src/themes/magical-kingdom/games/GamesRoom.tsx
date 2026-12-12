@@ -4,6 +4,7 @@
 import { useEffect, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
+import { LanternTower, useArrivalTower } from '../ui/LanternTower';
 import { MagicIcon, type IconKind } from '../ui/MagicArt';
 import { MagicalPressable as Pressable } from '../ui/MagicalPressable';
 import { magic as P } from '../ui/palette';
@@ -13,6 +14,8 @@ import { GAMES, GAME_IDS, label, type GameId } from './content';
 import { STAGE_GUARD_MS } from './flow';
 import { SoundOffPicture, useSoundOff } from './SoundOff';
 import { useReadingFont } from '../ui/readingFont';
+import { TOWER_ASPECT } from '../ui/towerLayout';
+import type { TowerSource } from '../tower';
 
 export type RoomGame = GameId | PlayId;
 /** The six cards, in order: the two letter games, then the four picture games. */
@@ -33,7 +36,8 @@ const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v
  * in Comfort no royal game can be followed by ear, so every card is dimmed the same way and carries the picture that
  * says why (a speaker with a line through it); nothing starts and nothing is recorded.
  */
-export function GamesRoom({ width, height, top, bottom, onPlay, playable, onBlocked }: { width: number; height: number; top: number; bottom: number; onPlay: (id: RoomGame) => void; playable: (id: RoomGame) => boolean; /** Sound is off and a dimmed card was touched: the crown answers. */ onBlocked?: () => void }) {
+export function GamesRoom({ width, height, top, bottom, onPlay, playable, onBlocked, tower, still = false, onTowerLight }: { width: number; height: number; top: number; bottom: number; onPlay: (id: RoomGame) => void; playable: (id: RoomGame) => boolean; /** Sound is off and a dimmed card was touched: the crown answers. */ onBlocked?: () => void;
+  /** The lantern tower (D238): its count, whether pictures are still, and a window lighting on arrival (a soft sound). */ tower?: TowerSource; still?: boolean; onTowerLight?: () => void }) {
   const m = width < 480 ? 12 : 18;
   const w = Math.min(width - 2 * m, 1000);
   const x = Math.round((width - w) / 2);
@@ -41,13 +45,21 @@ export function GamesRoom({ width, height, top, bottom, onPlay, playable, onBloc
   const h = height - Math.max(bottom, 0) - m - y;
   const cols = height > width ? 2 : 3;
   const rows = Math.ceil(ROOM_GAMES.length / cols);
-  const questH = Math.round(clamp(h * 0.26, 110, 180));
-  const cardW = Math.floor((w - (cols - 1) * GAP) / cols);
-  const cardH = Math.floor(clamp((h - questH - GAP - (rows - 1) * GAP) / rows, 96, 230));
+  // The lantern tower (D238): a column at the right of the cards in landscape, a band under them in portrait.
+  const towerW = tower && cols === 3 ? Math.round(Math.min(h * TOWER_ASPECT, 440 * TOWER_ASPECT, w * 0.24)) : 0;
+  const band = tower && cols === 2 ? Math.round(clamp(h * 0.16, 90, 150)) : 0;
+  const gw = towerW ? w - towerW - GAP : w;
+  const gh = band ? h - band - GAP : h;
+  const questH = Math.round(clamp(gh * 0.26, 110, 180));
+  const cardW = Math.floor((gw - (cols - 1) * GAP) / cols);
+  const cardH = Math.floor(clamp((gh - questH - GAP - (rows - 1) * GAP) / rows, 96, 230));
+  const towerBox = towerW ? { x: x + gw + GAP, y, w: towerW, h: Math.round(Math.min(h, towerW / TOWER_ASPECT)) }
+    : band ? { x: x + Math.round((w - band * TOWER_ASPECT) / 2), y: y + h - band, w: Math.round(band * TOWER_ASPECT), h: band } : null;
+  const lights = useArrivalTower(tower, still, onTowerLight ?? noop);
   const pic = Math.round(Math.min(cardW * 0.5, cardH - 64, 130));
   const questPic = Math.round(Math.min(questH - 28, 130));
-  const stone = Math.round(clamp((w - questPic - 260) / 6 - 8, 0, 56));
-  const narrow = w < 560;
+  const stone = Math.round(clamp((gw - questPic - 260) / 6 - 8, 0, 56));
+  const narrow = gw < 560;
   const soundOff = useSoundOff();
   // The room has only just appeared under the child's finger (More Games sits over a card): no card takes a press yet.
   const [arrived, setArrived] = useState(false);
@@ -60,7 +72,7 @@ export function GamesRoom({ width, height, top, bottom, onPlay, playable, onBloc
   const off = soundOff ? `. ${label('soundOff')}` : '';
   // A short window leaves the grid's rows less room than they ask for: it sits under the quest card all the same.
   return <View testID="games-room" style={[StyleSheet.absoluteFill]} pointerEvents="box-none">
-    <Pressable testID="play-quest" accessibilityLabel={`${QUEST.title}${off}`} locked={!questReady || !arrived} onLocked={soundOff ? onBlocked : undefined} onPress={() => onPlay('quest')} style={[s.quest, { left: x, top: y, width: w, height: questH }, !questReady && s.resting]}>
+    <Pressable testID="play-quest" accessibilityLabel={`${QUEST.title}${off}`} locked={!questReady || !arrived} onLocked={soundOff ? onBlocked : undefined} onPress={() => onPlay('quest')} style={[s.quest, { left: x, top: y, width: gw, height: questH }, !questReady && s.resting]}>
       <View style={[s.questInside, !questReady && s.dim]}>
       <View style={[s.questArt, { width: questPic + 16, height: questPic + 16, borderRadius: (questPic + 16) / 2 }]}><MagicIcon kind="quest" size={questPic} /></View>
       <View style={s.questText}>
@@ -90,10 +102,16 @@ export function GamesRoom({ width, height, top, bottom, onPlay, playable, onBloc
         {soundOff ? <View style={s.why}><SoundOffPicture size={narrow ? 30 : 40} /></View> : null}
       </Pressable>;
     })}
+    {lights && towerBox ? <View style={[s.tower, { left: towerBox.x, top: towerBox.y }]} pointerEvents="none">
+      <LanternTower width={towerBox.w} height={towerBox.h} lit={lights.lit} from={lights.from} delay={lights.delay} still={still} />
+    </View> : null}
   </View>;
 }
 
+const noop = () => undefined;
+
 const s = StyleSheet.create({
+  tower: { position: 'absolute' },
   quest: { position: 'absolute', flexDirection: 'row', alignItems: 'center', gap: 16, paddingHorizontal: 18, backgroundColor: P.paper, borderRadius: 34, borderWidth: 3, borderColor: P.gold, boxShadow: `0 6px 18px ${P.shadow}` },
   questArt: { backgroundColor: P.green, alignItems: 'center', justifyContent: 'center', borderWidth: 3, borderColor: P.white },
   questText: { flex: 1, gap: 8, justifyContent: 'center' },

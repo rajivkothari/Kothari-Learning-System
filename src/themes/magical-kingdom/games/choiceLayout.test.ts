@@ -28,9 +28,9 @@ describe('picture game layout', () => {
           const regions = [l.bar, ...l.slots, ...l.choices, l.help, l.star];
           if (l.pathRow && l.path) regions.push(l.path);
           expect(apart(regions)).toBe(true);
-          expect(apart([l.help, l.next])).toBe(true);
+          expect(apart([l.help, l.next, l.tower])).toBe(true);
           for (const r of l.slots) expect(inside(r, l.stage)).toBe(true);
-          for (const r of [l.help, l.star, l.next]) expect(inside(r, l.actions)).toBe(true);
+          for (const r of [l.help, l.star, l.next, l.tower]) expect(inside(r, l.actions)).toBe(true);
           // Touch sizes: choices, star, Help, Next, the ear, and a slot big enough to read a picture in.
           for (const r of l.choices) {
             expect(r.w).toBeGreaterThanOrEqual(MIN_TOUCH);

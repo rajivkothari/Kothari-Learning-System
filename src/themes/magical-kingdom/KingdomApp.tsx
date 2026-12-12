@@ -33,6 +33,7 @@ import { launchParams } from '../../platform/launchParams';
 import { GiftDialog } from './ui/GiftDialog';
 import { WordGardenScreen } from './wordGarden/WordGardenScreen';
 import { DEFAULT_LOOK, EMPTY_PROGRESS, WARDROBE, readRoyalCompletions, unlockedItems } from './wardrobe';
+import { createTowerSource, type TowerSource } from './tower';
 
 const ART = {
   castle: require('../../../assets/themes/magical-kingdom/castle.png'),
@@ -66,6 +67,7 @@ export function KingdomApp({ onExit, learnerId = DEFAULT_KINGDOM_LEARNER }: { on
   // The garden door opens the Word Garden (wordGarden/): its own mission, over the director's castle.
   const [words, setWords] = useState(false);
   const [runtime, setRuntime] = useState<GameRuntime | null>(null);
+  const [tower, setTower] = useState<TowerSource | undefined>(undefined);
   // The games room and the royal games: outside the director, over the castle hall.
   const [place, setPlace] = useState<Place>('castle');
   const [slowVoice, setSlowVoice] = useState(true);
@@ -112,6 +114,8 @@ export function KingdomApp({ onExit, learnerId = DEFAULT_KINGDOM_LEARNER }: { on
     let active: KingdomDirector | null = null;
     void openKingdomServices().then(async ({ runtime, db }) => {
       const d = createKingdomDirector(runtime, learnerId, () => Date.now(), (base) => readRoyalCompletions(db, base)); active = d; setRuntime(runtime);
+      // The lantern tower (D238) spans the archetype's new-book generations, like the royal gifts: it reads on the base learner.
+      setTower(createTowerSource(db, runtime, learnerId));
       if (stopped) { d.dispose(); return; }
       setDirector(d); await d.start();
       const current = (await runtime.settings(learnerId))['kingdom.current'] ?? learnerId;
@@ -167,6 +171,8 @@ export function KingdomApp({ onExit, learnerId = DEFAULT_KINGDOM_LEARNER }: { on
   const backdrop: keyof typeof ART = words ? 'garden' : inGame ? backdropOf(place) : place === 'games' ? 'castle' : v.room;
   const giftOpen = live && v.newGifts.length > 0 && !dialog && !inGame && !words && v.room === 'castle';
   const gifts = v.newGifts.join(' ');
+  // A window lighting in the games room: the soft place sound (an effect, so it never cuts speech; refused while a voice speaks).
+  const towerTick = useCallback(() => { if (!quiet && foreground) effects.current?.play('place'); }, [quiet, foreground]);
   const sayGift = useCallback(() => { if (!quiet && foreground) effects.current?.sequence(['effect:gift', `voice:${WARDROBE.copy.newGift}`], 250); }, [quiet, foreground]);
   // "A royal gift for you!" is said when the dialog appears, and never over a game (the dialog waits for the room).
   // After a reload with the dialog open the browser's sound waits for a first touch: the line is said at that touch if the dialog is still open (director/gift.ts).
@@ -197,9 +203,9 @@ export function KingdomApp({ onExit, learnerId = DEFAULT_KINGDOM_LEARNER }: { on
         <CrownGate label={W.crownHold} still={still} called={crownCall.heard} onOpen={() => setDialog('comfort')} />
       </View>
       {inGame && runtime && director ? (isLetterGame(place)
-        ? <LetterGameScreen key={place} runtime={runtime} learnerId={director.learner()} game={place as GameId} audio={gameAudio} still={still} width={width} height={height} top={headerTop} bottom={insets.bottom} onExit={() => go('games')} />
-        : <ChoiceGameScreen key={place} runtime={runtime} learnerId={director.learner()} play={place as PlayId} audio={gameAudio} still={still} width={width} height={height} top={headerTop} bottom={insets.bottom} look={v.look} onExit={() => go('games')} />)
-      : place === 'games' && !words ? <GamesRoom playable={(id) => !EAR_CHECK || (byEar?.has(id) ?? false)} width={width} height={height} top={headerTop} bottom={insets.bottom} onPlay={(id) => { void hush(); go(id); }} onBlocked={crownCall.onLocked} />
+        ? <LetterGameScreen key={place} runtime={runtime} learnerId={director.learner()} game={place as GameId} audio={gameAudio} still={still} tower={tower} width={width} height={height} top={headerTop} bottom={insets.bottom} onExit={() => go('games')} />
+        : <ChoiceGameScreen key={place} runtime={runtime} learnerId={director.learner()} play={place as PlayId} audio={gameAudio} still={still} tower={tower} width={width} height={height} top={headerTop} bottom={insets.bottom} look={v.look} onExit={() => go('games')} />)
+      : place === 'games' && !words ? <GamesRoom playable={(id) => !EAR_CHECK || (byEar?.has(id) ?? false)} tower={tower} still={still} onTowerLight={towerTick} width={width} height={height} top={headerTop} bottom={insets.bottom} onPlay={(id) => { void hush(); go(id); }} onBlocked={crownCall.onLocked} />
       : words && runtime ? <WordGardenScreen runtime={runtime} learnerId={director?.learner() ?? learnerId} audio={gameAudio} still={still} width={width} height={height} top={headerTop} bottom={insets.bottom} onExit={leaveWords} /> : v.room === 'castle' ? <>
         <Castle width={width} height={height} v={v} still={still} enter={enter} dress={() => { setDialog('dress'); say(W.hat); }} react={() => { setSparkle((n) => n + 1); say(W.guide); }} sparkle={sparkle} frozen={frozen} floor={height - (Math.max(24, insets.bottom + 14) + guideH + 14) - GAMES_H - 10} />
         <RoyalGamesButton label={W.games} bottom={Math.max(24, insets.bottom + 14) + guideH + 14} disabled={v.error || loadError} onPress={() => { void hush(); go('games'); }} />

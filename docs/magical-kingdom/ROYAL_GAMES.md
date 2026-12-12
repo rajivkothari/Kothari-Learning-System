@@ -18,7 +18,7 @@ Both use the generator `literacy.beginningSound`, the skill `literacy.sound.begi
 
 1. Ask. The picture is shown and the kingdom's recorded sentence "Find the first letter in sun." is said. The printed ask is "Listen. Find the first letter." and never names the word (print after sound). A tap on the picture or the ear says it again.
 2. The child taps a letter. That tap is the answer, sent to the runtime, which says right or wrong.
-3. Wrong: the letter greys, the same word stays, and "Listen to the word. Try its first sound again." is said with the ask. The item is never made easier.
+3. Wrong: the letter greys, the same word stays, the soft retry sound plays and the ask ("Find the first letter in cat.") is said again, held; the spoken retry line was dropped with D236 and stays printed. The item is never made easier.
 4. Right: the play stage. For 0.8 s (`STAGE_GUARD_MS`, `view.settling`) the lane, the pins and the flags show a press and do nothing: the second tap of a double tap on the right letter lands on the shining pin, and must not roll the ball, cut "Now roll the ball" or spend a try. Then the child taps the lane to aim, or taps a pin or a flag. `play.ts` decides where the ball goes: pure functions `spots(n)` (pin and flag positions), `bowl(aim, up, target, last)` and `putt(aim, count, target, attempt, last)`. Bowling knocks down what the ball reaches, and reaching the shining pin knocks them all down. Golf drops the ball when it comes close to the shining flag's hole. The last try always clears. The word is printed now, with its first letter in gold.
 5. Cleared: a cheer `ROLL_MS` (600 ms) after the clearing roll, then NEXT (the ear and the picture say nothing while the ball is still rolling, so "Hooray!" is said once). Next, then Help on the new word (they share one slot), then Play again each wait out the same 0.8 s guard. After the last turn, "You finished the game!" and PLAY AGAIN. An app restart on the end screen comes back to the end screen; leaving it for the games room, the card starts a new game (PICTURE_GAMES.md, "Rules, and why").
 
@@ -32,7 +32,7 @@ Only a tapped letter is evidence, and only through `runtime.submit`; help is `ru
 
 ## Voice and listening
 
-Shared with the picture games (PICTURE_GAMES.md, "Voice and listening"): the letters and Help are held while the first ask of a word, or the ask after a miss, is being said; the ear always works; reminders come only in the quiet; a closing game hushes only its own speech. The word is only ever said, so these two are played by ear as well: with Sound off they are not offered, a game already open pauses to the speaker with a line through it, and an ask that could not sound stays owed and held until sound can play (DECISIONS.md D212).
+Shared with the picture games (PICTURE_GAMES.md, "Voice and listening"): the letters and Help are held while the first ask of a word, or the ask after a miss, is being said (the ask ends on the word, so the whole clip holds, D236), and the letters stay at full strength meanwhile; the ear always works; reminders come only in the quiet, one after 20 s and then a silent glow (D237); a slim lantern tower stands in the lane's corner and lights a window as each word is cleared (D238); a closing game hushes only its own speech. The word is only ever said, so these two are played by ear as well: with Sound off they are not offered, a game already open pauses to the speaker with a line through it, and an ask that could not sound stays owed and held until sound can play (DECISIONS.md D212).
 
 ## Files
 

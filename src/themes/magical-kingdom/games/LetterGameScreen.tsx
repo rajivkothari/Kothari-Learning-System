@@ -12,9 +12,11 @@ import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, { Easing, runOnJS, useAnimatedStyle, useSharedValue, withDelay, withSequence, withTiming } from 'react-native-reanimated';
 
 import type { GameRuntime } from '../../../runtime/gameRuntime';
+import type { TowerSource } from '../tower';
 import { BallArt, FLAG_SHAPE, FlagArt, PIN_SHAPE, PinArt } from '../ui/GameArt';
 import { ActionButton, EarButton, HelpButton, TurnDots } from '../ui/GameControls';
 import type { IconKind } from '../ui/MagicArt';
+import { LanternTower, useGameTower } from '../ui/LanternTower';
 import { PRESS_MAX_MS, MagicalPressable as Pressable } from '../ui/MagicalPressable';
 import { magic as P } from '../ui/palette';
 import { useReadingFont, type ReadingFont } from '../ui/readingFont';
@@ -36,13 +38,15 @@ interface Props {
   /** Where the screen may start (under the kingdom header), and the safe-area inset at the foot. */
   top: number;
   bottom: number;
+  /** The lantern tower's count (D238); without it no tower is drawn. */
+  tower?: TowerSource;
   /** Back to the games room. */
   onExit: () => void;
 }
 
 const noop = () => () => undefined;
 
-export function LetterGameScreen({ runtime, learnerId, game, audio, still, width, height, top, bottom, onExit }: Props) {
+export function LetterGameScreen({ runtime, learnerId, game, audio, still, width, height, top, bottom, tower, onExit }: Props) {
   const [flow, setFlow] = useState<LetterGameFlow | null>(null);
   const sound = useGameAudio(audio);
   const soundOff = useSoundOff();
@@ -67,6 +71,8 @@ export function LetterGameScreen({ runtime, learnerId, game, audio, still, width
   }, [runtime, learnerId, game, sound]);
   const idle = useMemo(() => idleGameView(game), [game]);
   const v = useSyncExternalStore(flow?.subscribe ?? noop, flow?.view ?? (() => idle), () => idle);
+  // The ball has done its work after a right letter, with the success sound: the tower's next window rises in (D238).
+  const lights = useGameTower(tower, v.stage === 'cleared' ? `${v.turn}` : null);
   const copy = GAMES.games[game];
   const golf = copy.target === 'flag';
   const L = useMemo(() => letterLayout({ width, height, top, bottom, count: copy.choices }), [width, height, top, bottom, copy.choices]);
@@ -197,6 +203,9 @@ export function LetterGameScreen({ runtime, learnerId, game, audio, still, width
       <BallArt size={L.ball} golf={golf} />
     </Animated.View>
 
+    {lights ? <View style={[s.tower, at(L.tower)]} pointerEvents="none">
+      <LanternTower width={L.tower.w} height={L.tower.h} lit={lights.lit} from={lights.from} pulse={lights.pulse} sparkle={lights.sparkle} still={still} />
+    </View> : null}
     {/* One action at a time: Help while the question is open, Next once the ball has done its work. */}
     <View style={[s.action, at(L.action)]} pointerEvents="box-none">
       {asking ? <HelpButton testID="game-help" label={v.nextHelp?.demonstrated ? label('showMe') : label('help')} width={Math.min(L.action.w, width < 420 ? 76 : 220)} locked={v.listening || v.helping || v.settling} onLocked={v.listening || v.helping ? onLocked : undefined} speaking={v.helping} disabled={!v.nextHelp && !v.helping} onPress={() => void flow.help()} /> : null}
@@ -245,6 +254,7 @@ function Target({ rect, golf, letter, letterSize, font, still, fallen, tried, sh
 }
 
 const s = StyleSheet.create({
+  tower: { position: 'absolute' },
   root: { position: 'absolute', left: 0, right: 0, alignItems: 'center', justifyContent: 'center', padding: 12 },
   panel: { position: 'absolute', backgroundColor: P.paper, borderRadius: 28, borderWidth: 2, borderColor: P.edge, boxShadow: `0 5px 16px ${P.shadow}` },
   picture: { position: 'absolute', backgroundColor: P.ice, borderRadius: 24, borderWidth: 3, borderColor: P.white, alignItems: 'center', justifyContent: 'center', boxShadow: `0 3px 0 ${P.shadow}` },

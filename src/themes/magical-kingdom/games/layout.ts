@@ -37,6 +37,8 @@ export interface LetterLayout {
   laneX(x: number): number;
   /** The one action slot: Help while a question is open, Next after the ball. At least 64 tall. */
   action: Rect;
+  /** The slim lantern tower (D238): the lane's bottom right corner, clear of the pins and the ball. Decorative. */
+  tower: Rect;
 }
 
 /** Every control a finger must hit is at least this big. */
@@ -102,6 +104,9 @@ export function letterLayout({ width, height, top, bottom, count }: { width: num
   const targets = spots(count).map((s) => ({ x: round(laneX(s) - tw / 2), y: ty, w: tw, h: th }));
   const ball = round(clamp(tw * 0.6, 44, 72));
   const rest = { x: round(lane.x + half), y: round(lane.y + lane.h - ball / 2 - 14) };
+  const towerH = round(clamp(lane.h * 0.3, 64, 96));
+  const towerW = round(towerH * 0.75);
+  const tower = { x: lane.x + lane.w - towerW - 10, y: lane.y + lane.h - towerH - 10, w: towerW, h: towerH };
   return {
     side, panel, picture, ear, text, lane, targets,
     letter: round(clamp(th * 0.3, 30, 58)),
@@ -110,6 +115,7 @@ export function letterLayout({ width, height, top, bottom, count }: { width: num
     crossY: round(ty + th - ball * 0.35),
     laneX,
     action,
+    tower,
   };
 }
 

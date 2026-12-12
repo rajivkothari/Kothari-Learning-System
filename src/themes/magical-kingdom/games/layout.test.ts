@@ -22,6 +22,10 @@ describe('letter game layout', () => {
           // The three regions, and the pieces of the ask inside its panel.
           expect(overlaps(l.panel, l.lane)).toBe(false);
           expect(overlaps(l.action, l.lane)).toBe(false);
+          // The slim tower: in the lane, clear of the pins or flags and of the ball at rest.
+          expect(inside(l.tower, l.lane)).toBe(true);
+          for (const t of l.targets) expect(overlaps(l.tower, t)).toBe(false);
+          expect(overlaps(l.tower, { x: l.rest.x - l.ball / 2, y: l.rest.y - l.ball / 2, w: l.ball, h: l.ball })).toBe(false);
           for (const r of [l.picture, earWithRing, l.text]) expect(inside(r, l.panel)).toBe(true);
           expect(overlaps(l.picture, earWithRing)).toBe(false);
           expect(overlaps(l.picture, l.text)).toBe(false);

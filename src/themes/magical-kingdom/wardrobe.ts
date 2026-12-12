@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import raw from '../../../content/themes/magical-kingdom/wardrobe.json';
 import type { SqlExecutor } from '../../persistence/driver';
-import { REWARD_MISSIONS, type Adventure } from './appContent';
+import { GAME_MISSIONS, REWARD_MISSIONS, type Adventure } from './appContent';
 
 const slotSchema = z.enum(['outfit', 'crown', 'bow', 'wings', 'wand']);
 const itemSchema = z.object({ id: z.string(), slot: slotSchema, label: z.string().min(1).max(40), goal: z.string().min(1).max(60), room: z.enum(['ice','garden']).optional(), count: z.number().int().min(0) });
@@ -35,4 +35,25 @@ export function royalProgress(rows: readonly RoyalCompletion[]): RoyalProgress {
 export function readRoyalCompletions(db: SqlExecutor, base: string): Promise<RoyalCompletion[]> {
   const family = `${base}-g-`;
   return db.all<RoyalCompletion>(`SELECT id, mission_id AS missionId, learner_id AS learnerId FROM mission_instances WHERE status = 'completed' AND (learner_id = ? OR substr(learner_id, 1, ?) = ?) ORDER BY started_at, id`, [base, family.length, family]);
+}
+
+/**
+ * The lantern tower's count (D238): committed right answers in the royal games (`GAME_MISSIONS`), across this
+ * archetype's new-book generations. One per turn finished right, whatever help it took: a turn records one attempt,
+ * its outcome is that of its final answer, so a retried turn counts once and a wrong answer adds nothing. Cosmetic
+ * only: read from the append-only `learning_events`, never written, never evidence, value or currency.
+ */
+export async function readTowerLights(db: SqlExecutor, base: string): Promise<number> {
+  const family = `${base}-g-`;
+  const marks = GAME_MISSIONS.map(() => '?').join(', ');
+  const rows = await db.all<{ payload: string }>(
+    `SELECT e.payload AS payload FROM learning_events e JOIN mission_instances m ON m.id = e.mission_instance_id
+     WHERE e.type = 'attempt' AND m.mission_id IN (${marks}) AND (e.learner_id = ? OR substr(e.learner_id, 1, ?) = ?)`,
+    [...GAME_MISSIONS, base, family.length, family],
+  );
+  let lit = 0;
+  for (const row of rows) {
+    try { if ((JSON.parse(row.payload) as { outcome?: unknown }).outcome === 'correct') lit++; } catch { /* An unreadable row lights nothing. */ }
+  }
+  return lit;
 }

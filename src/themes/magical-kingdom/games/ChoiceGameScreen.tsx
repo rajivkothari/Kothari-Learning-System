@@ -16,11 +16,13 @@ import Animated, { Easing, useAnimatedStyle, useSharedValue, withRepeat, withSeq
 import type { GameRuntime } from '../../../runtime/gameRuntime';
 import { ActionButton, EAR_PAD, EarButton, HelpButton, TurnDots } from '../ui/GameControls';
 import { MagicIcon, type IconKind } from '../ui/MagicArt';
+import { LanternTower, useGameTower } from '../ui/LanternTower';
 import { GLOW_PAD, Glow, MagicalPressable as Pressable } from '../ui/MagicalPressable';
 import { magic as P } from '../ui/palette';
 import { Princess } from '../ui/Princess';
 import { useReadingFont, type ReadingFont } from '../ui/readingFont';
 import { WordPicture } from '../ui/WordPicture';
+import type { TowerSource } from '../tower';
 import type { Look } from '../wardrobe';
 import { CHOICE_GAMES, QUEST, label, lineText, type Kind, type PlayId, type Print, wordPrint } from './choiceContent';
 import { BEAT_MS, MAX_PLAYS, createChoiceFlow, idleChoiceView, type ChoiceFlow, type ChoiceOption, type ChoiceView } from './choiceFlow';
@@ -42,6 +44,8 @@ interface Props {
   bottom: number;
   /** The learner's look, for the princess who celebrates the end of a quest. */
   look: Look;
+  /** The lantern tower's count (D238); without it no tower is drawn. */
+  tower?: TowerSource;
   /** Back to the games room. */
   onExit: () => void;
 }
@@ -53,7 +57,7 @@ export const playIcon = (play: PlayId): IconKind => (play === 'quest' ? QUEST.ic
 /** The toy in the answer's frame, and the empty frame of a pick-up game (a story's is plain: its book is the button that tells the story again). */
 const FRAME: Record<Kind, IconKind> = { rhyme: 'horse', sort: 'chest', hop: 'bunny', story: 'book' };
 
-export function ChoiceGameScreen({ runtime, learnerId, play, audio, still, width, height, top, bottom, look, onExit }: Props) {
+export function ChoiceGameScreen({ runtime, learnerId, play, audio, still, width, height, top, bottom, look, tower, onExit }: Props) {
   const [flow, setFlow] = useState<ChoiceFlow | null>(null);
   const sound = useGameAudio(audio);
   const soundOff = useSoundOff();
@@ -78,6 +82,8 @@ export function ChoiceGameScreen({ runtime, learnerId, play, audio, still, width
   }, [runtime, learnerId, play, sound]);
   const idle = useMemo(() => idleChoiceView(play), [play]);
   const v = useSyncExternalStore(flow?.subscribe ?? noop, flow?.view ?? (() => idle), () => idle);
+  // A turn finished right: the tower is read again and its next window rises in with the success sound.
+  const lights = useGameTower(tower, v.stage === 'reward' && v.task ? `${v.turn}:${v.task.itemId}` : null);
   const L = useMemo(() => choiceLayout({ width, height, top, bottom, quest: play === 'quest', turns: v.turns }), [width, height, top, bottom, play, v.turns]);
   const font = useReadingFont();
   // A tap on a held choice or Help is answered by the listening badge, at once.
@@ -184,6 +190,9 @@ export function ChoiceGameScreen({ runtime, learnerId, play, audio, still, width
     </View> : null}
     {v.stage === 'reward' ? <View style={[s.abs, s.centre, at(L.next)]} pointerEvents="box-none">
       <ActionButton testID="choice-next" label={label('next')} icon="arrow" width={L.next.w} locked={v.settling} onPress={() => void flow.next()} />
+    </View> : null}
+    {lights ? <View style={[s.abs, at(L.tower)]} pointerEvents="none">
+      <LanternTower width={L.tower.w} height={L.tower.h} lit={lights.lit} from={lights.from} pulse={lights.pulse} sparkle={lights.sparkle} still={still} />
     </View> : null}
   </View>;
 }

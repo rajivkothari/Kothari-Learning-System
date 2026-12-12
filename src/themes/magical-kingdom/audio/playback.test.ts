@@ -30,6 +30,12 @@ test('an effect has its own channel: a voice that starts after it does not cut i
   // An unrecorded effect and a late finish of a replaced one do nothing.
   const t=setup();expect(t.audio.play('missing')).toBe(false);t.tick();t.audio.play('place');t.tick();t.audio.play('remove');t.calls[0]!.finish();expect(t.audio.busy()).toBe(true);t.calls[1]!.finish();expect(t.audio.busy()).toBe(false);
 });
+test('cut stops the voice and lets a sounding effect play out; hush stops both',()=>{
+  // Opening a game from the games room: the voice stops, the tower's arrival chime finishes.
+  const s=setup();s.audio.play('place');s.tick();s.audio.speak('hello');s.audio.cut();
+  expect(s.calls[0]!.stop).not.toHaveBeenCalled();expect(s.calls[1]!.stop).toHaveBeenCalledTimes(1);expect([s.active(),s.voices()]).toEqual([1,0]);
+  s.audio.hush();expect(s.calls[0]!.stop).toHaveBeenCalledTimes(1);expect(s.active()).toBe(0);
+});
 test('mute stops immediately and drops new requests',()=>{const s=setup();s.audio.speak('hello');s.audio.setEnabled(false);expect(s.active()).toBe(0);expect(s.audio.speak('hello')).toBe(false);expect(s.audio.play('place')).toBe(false);s.audio.setEnabled(true);expect(s.calls).toHaveLength(1);});
 test('hush and release clean resources; released audio cannot restart',()=>{const s=setup();s.audio.speak('hello');s.audio.hush();s.audio.speak('next');s.audio.release();s.audio.setEnabled(true);expect(s.audio.speak('hello')).toBe(false);expect(s.active()).toBe(0);});
 test('unknown text stops old audio and has no fallback or service request',()=>{const s=setup();s.audio.speak('hello');expect(s.audio.speak('missing')).toBe(false);expect(s.calls).toHaveLength(1);expect(s.active()).toBe(0);});

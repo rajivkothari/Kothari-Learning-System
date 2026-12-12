@@ -112,6 +112,8 @@ export function createKingdomPlayback(deps: PlaybackDependencies) {
     busy,
     /** Whether a full key (`voice:…`, `slot:…`, `game:…`, `effect:…`) is recorded. Says nothing about whether sound may play now. */
     has: (key: string) => deps.hasSource(key),
+    /** Cut the voice; an effect that is sounding (a tick, the tower's arrival chime) plays out. */
+    cut,
     hush,
     release() { released = true; hush(); },
   };

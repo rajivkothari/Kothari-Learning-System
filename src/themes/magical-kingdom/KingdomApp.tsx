@@ -92,7 +92,8 @@ export function KingdomApp({ onExit, learnerId = DEFAULT_KINGDOM_LEARNER }: { on
   const gameAudio = useMemo<GameAudio>(() => ({
     say: (keys, gapMs, onEnd) => { const a = effects.current; if (a) a.sequence(keys, gapMs, onEnd); else onEnd?.(false); },
     effect: (name) => { effects.current?.play(name); },
-    hush: () => { effects.current?.hush(); },
+    // A game hushes only its own speech: a tick or the games room's tower chime already sounding plays out.
+    hush: () => { effects.current?.cut(); },
     busy: () => effects.current?.busy() ?? false,
     has: (key) => effects.current?.has(key) ?? false,
     whenReady: (fn) => effects.current?.whenReady(fn),

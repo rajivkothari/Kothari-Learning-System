@@ -5,6 +5,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import Animated, { Easing, cancelAnimation, useAnimatedStyle, useSharedValue, withRepeat, withTiming } from 'react-native-reanimated';
 
 import type { DirectorView } from '../director/director';
+import type { Box } from './layout';
 import { DISPLAY, READING, UI, eq } from './palette';
 
 export const MissionStatus = memo(function MissionStatus({ objective, progress, compact, onLongPress }: { objective: string; progress: DirectorView['progress']; compact: boolean; onLongPress?: () => void }) {
@@ -66,9 +67,9 @@ export function IconButton({ label, glyph, onPress }: { label: string; glyph: st
   );
 }
 
-export function CompletionCard({ title, lines, onFreeRide, onPlayAgain }: { title: string; lines: string[]; onFreeRide: () => void; onPlayAgain: () => void }) {
+export function CompletionCard({ box, title, lines, onFreeRide, onPlayAgain }: { box: Box; title: string; lines: string[]; onFreeRide: () => void; onPlayAgain: () => void }) {
   return (
-    <View style={styles.cardWrap} pointerEvents="box-none">
+    <View style={[styles.cardWrap, { left: box.x, top: box.y, width: box.width, height: box.height }]} pointerEvents="box-none">
       <View style={styles.card} accessibilityViewIsModal>
         <View style={styles.medal} accessible={false}>
           <View style={styles.insignia} />
@@ -112,11 +113,11 @@ const styles = StyleSheet.create({
   icon: { width: 48, height: 48, borderRadius: 24, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(5,9,15,0.7)', borderWidth: 1, borderColor: eq.steelDark },
   iconPressed: { opacity: 0.6 },
   iconText: { color: eq.textDim, fontSize: 22 },
-  cardWrap: { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(3,6,10,0.55)' },
-  card: { width: '94%', maxWidth: 480, padding: 18, borderRadius: 20, backgroundColor: eq.charcoalLight, borderWidth: 2, borderColor: eq.steel, gap: 12 },
+  cardWrap: { position: 'absolute', alignItems: 'center', justifyContent: 'center' },
+  card: { width: '100%', maxWidth: 480, padding: 18, borderRadius: 20, backgroundColor: eq.charcoalLight, borderWidth: 2, borderColor: eq.steel, gap: 12 },
   medal: { alignSelf: 'center', width: 72, height: 72, borderRadius: 36, backgroundColor: eq.deepBlue, borderWidth: 5, borderColor: eq.amber, alignItems: 'center', justifyContent: 'center', paddingTop: 12 },
   insignia: { width: 20, height: 20, marginTop: -4, borderLeftWidth: 6, borderTopWidth: 6, borderColor: eq.amberSoft, transform: [{ rotate: '45deg' }] },
-  cardTitle: { ...DISPLAY(1.1), color: eq.amber, textAlign: 'center' },
+  cardTitle: { ...DISPLAY(0.91), color: eq.amber, textAlign: 'center' },
   cardLine: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   badge: { width: 18, height: 18, borderRadius: 4, backgroundColor: eq.ok, transform: [{ rotate: '45deg' }] },
   cardText: { ...UI(1.05), flexShrink: 1, color: eq.text },

@@ -3,8 +3,8 @@
 // Lifty is a compact maintenance robot: a boxy body, a small digital display for a face, one
 // articulated arm with a pointer tip, a tool clip, and a few small status lamps. No big eyes,
 // no baby proportions, no idle bouncing. States change the DISPLAY glyph, the arm, and one
-// accent lamp. Every pose holds still: nothing loops except the slow system-check scan line,
-// which stops under reduced motion.
+// accent lamp. The joints settle into each pose. Only the slow system-check scan line loops,
+// and stops under reduced motion.
 import type { Hex, ThemeTokens } from '../../../presentation/design/tokens';
 import type { LiftyMood } from '../director/director';
 

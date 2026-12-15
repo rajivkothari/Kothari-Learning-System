@@ -25,6 +25,8 @@ jest.mock('@shopify/react-native-skia', () => {
     Rect: Null,
     RoundedRect: Null,
     Circle: Null,
+    Image: Null,
+    useImage: () => null,
     Line: Null,
     Path: Null,
     Text: Null,

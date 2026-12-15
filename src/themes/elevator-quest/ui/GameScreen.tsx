@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { PixelRatio, Platform, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import lines from '../../../../content/themes/elevator-quest/voice.json';
 import { PLAYTEST_ENABLED } from '../../../config/flags';
 import { environmentDescription } from '../../../platform/environment';
 import { useViewport } from '../../../presentation/viewport';
@@ -36,6 +37,21 @@ export function GameScreen({ session, reportRequest = 0 }: { session: Floor15Ses
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [report, setReport] = useState<string | null>(null);
   const { output, effects } = useSessionSettings(session).audio;
+
+  const [speech, setSpeech] = useState({ id: 0, duration: 0 });
+  const { voice, seq } = view.lifty;
+  const narrate = useCallback(() => {
+    const started = audio.speak?.(voice);
+    setSpeech(prev => ({ id: prev.id + 1, duration: started && voice ? lines[voice].ms : 0 }));
+  }, [audio, voice]);
+  useEffect(() => {
+    // Only speak the settled line when the director transitions through several states.
+    const timer = setTimeout(narrate, 80);
+    return () => {
+      clearTimeout(timer);
+      audio.speak?.(undefined);
+    };
+  }, [narrate, seq, audio]);
 
   /** Measure handler -> sound request for the playtest report (JS-side; not speaker latency). */
   const timed = useCallback(
@@ -120,7 +136,7 @@ export function GameScreen({ session, reportRequest = 0 }: { session: Floor15Ses
 
   return (
     <View style={styles.screen}>
-      <CabinScene box={cabin} elevator={elevator} timing={view.timing} power={view.power} repairFloor={FLOOR15.repairFloor} reducedMotion={view.motion === 'reduced'} calm={Boolean(rescue)} />
+      <CabinScene repaired={view.stage === 'complete' || view.stage === 'freeRide'} box={cabin} elevator={elevator} timing={view.timing} power={view.power} repairFloor={FLOOR15.repairFloor} reducedMotion={view.motion === 'reduced'} calm={Boolean(rescue)} />
       {cargoStage || rescue || (shortMap && view.shaftMode === 'status') ? null : (
         <ShaftMap
           box={shaftBox}
@@ -148,7 +164,7 @@ export function GameScreen({ session, reportRequest = 0 }: { session: Floor15Ses
           <IconButton label="Settings" glyph="⚙" onPress={() => setSettingsOpen(true)} />
         </View>
       </View>
-      <ButtonPanel
+      {!view.overlay && <ButtonPanel
         box={layout.panel}
         button={layout.button}
         gap={layout.gap}
@@ -165,22 +181,22 @@ export function GameScreen({ session, reportRequest = 0 }: { session: Floor15Ses
         onFloor={onFloor}
         onDoorOpen={onDoorOpen}
         onDoorClose={onDoorClose}
-      />
+      />}
       {view.stage === 'cargo' && view.task?.cargo ? (
         <CargoBay box={cargoBox} cargo={view.task.cargo} showMeter={view.shaftMode === 'numberLine'} onLoad={director.loadCrate} onUnload={director.unloadCrate} />
       ) : null}
       {rescue ? <RescueBoard box={rescueBox} rescue={rescue} disabled={view.saving} onTap={director.rescueTap} /> : null}
-      <Lifty box={layout.lifty} mood={view.lifty.mood} line={view.lifty.line} reducedMotion={view.motion === 'reduced'}>
+      <Lifty box={layout.lifty} speech={speech} onReplay={voice && output !== 'muted' ? narrate : undefined} mood={view.lifty.mood} line={view.lifty.line} reducedMotion={view.motion === 'reduced'}>
         {view.help ? <HelpButton label={view.help.label} offered={view.help.offered} disabled={helpDisabled} still={view.motion === 'reduced'} onPress={director.requestHelp} /> : null}
       </Lifty>
-      {view.stage === 'complete' && view.power === 'on' ? (
+      {view.stage === 'complete' && view.power === 'on' && !shortMap ? (
         <View
           pointerEvents="none"
           style={[
             styles.online,
             {
               left: cabin.x,
-              top: cabin.y + cabin.height * 0.34,
+              top: cabin.y + cabin.height * 0.81,
               width: cabin.width,
             },
           ]}
@@ -190,7 +206,7 @@ export function GameScreen({ session, reportRequest = 0 }: { session: Floor15Ses
           </Text>
         </View>
       ) : null}
-      {view.overlay ? <CompletionCard title={view.overlay.title} lines={view.overlay.lines} onFreeRide={director.freeRide} onPlayAgain={() => void director.playAgain()} /> : null}
+      {view.overlay ? <CompletionCard box={layout.panel} title={view.overlay.title} lines={view.overlay.lines} onFreeRide={director.freeRide} onPlayAgain={() => void director.playAgain()} /> : null}
       {view.maintenanceUnlocked && view.stage === 'freeRide' ? <MaintenanceReadout elevatorPhase={elevator.phase} direction={elevator.direction} floor={elevator.indicator} box={cabin} /> : null}
       <SettingsSheet
         visible={settingsOpen}

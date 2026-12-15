@@ -1,5 +1,6 @@
-import { Circle, Group, Line, Path, Rect, RoundedRect, vec } from '@shopify/react-native-skia';
-import { memo } from 'react';
+import { Circle, Group, Image, type SkImage, Line, Path, Rect, RoundedRect, vec } from '@shopify/react-native-skia';
+import { memo, useEffect } from 'react';
+import { Easing, useDerivedValue, useSharedValue, withTiming } from 'react-native-reanimated';
 
 import { mix } from '../../../presentation/design/tokens';
 import type { Rect as Box } from './cabinGeometry';
@@ -7,11 +8,29 @@ import { eq } from './palette';
 
 // Original vector scenery. The horizon drops as the lift climbs. Keep the sign
 // in cabin coordinates so the stencil never stretches on a narrow screen.
-export const Landing = memo(function Landing({ door, floor, cy, height, width }: {
-  door: Box; floor: number; cy: number; height: number; width: number;
+export const Landing = memo(function Landing({ repairFloor, reducedMotion, atlas, door, floor, cy, height, width }: {
+  repairFloor: number; reducedMotion: boolean; atlas: SkImage | null; door: Box; floor: number; cy: number; height: number; width: number;
 }) {
   const { x, y, w, h } = door;
   const cx = x + w / 2;
+  // The turbine hall belongs to the repair floor. City stops retain
+  // their altitude-dependent skyline. The outer clip lives on the doorway.
+  const region = floor === repairFloor ? 3 : floor % 4 === 0 ? -1 : floor <= 5 ? 0 : floor <= 13 ? 1 : 2;
+  // A single drift on arrival. Keep the artwork still and move only
+  // foreground bubbles, pollen, starlight or turbine sparks.
+  const drift = useSharedValue(1);
+  useEffect(() => {
+    drift.set(reducedMotion ? 1 : 0);
+    if (!reducedMotion) drift.set(withTiming(1, { duration: 5800, easing: Easing.linear }));
+  }, [drift, reducedMotion, floor]);
+  const motes = useDerivedValue(() => [
+    { translateY: -h * 0.36 * drift.get() },
+    { translateX: w * 0.035 * Math.sin(drift.get() * 6) },
+  ]);
+  const opacity = useDerivedValue(() => Math.sin(drift.get() * Math.PI) * 0.86);
+  const scale = Math.max(w / 552, h / 690);
+  const iw = 1122 * scale;
+  const ih = 1402 * scale;
   const sky = mix(eq.cyan, eq.deepBlueLight, 0.42 + floor * 0.023);
   const horizon = mix(eq.amber, eq.amberSoft, floor / 21);
   const sun = 203 - floor * 6;
@@ -19,6 +38,11 @@ export const Landing = memo(function Landing({ door, floor, cy, height, width }:
   const signH = height * 1.26;
   return (
     <Group>
+      {atlas && region >= 0 ? (
+        <Image image={atlas} fit="fill" width={iw} height={ih}
+          x={cx - (region % 2 ? 0.75 : 0.25) * iw}
+          y={y + h / 2 - (region >= 2 ? 0.75 : 0.25) * ih} />
+      ) : (
       <Group transform={[{ translateX: x }, { translateY: y }, { scaleX: w / 400 }, { scaleY: h / 500 }]}>
         <Rect x={0} y={0} width={400} height={500} color={sky} />
         {[80, 148, 206, 252, 284, 308].map((top, i) => (
@@ -57,6 +81,16 @@ export const Landing = memo(function Landing({ door, floor, cy, height, width }:
         <Rect x={0} y={0} width={400} height={26} color={eq.recess} />
         <Rect x={60} y={22} width={280} height={5} color={eq.glass} />
       </Group>
+      )}
+      {region >= 0 && !reducedMotion && (
+        <Group transform={motes} opacity={opacity}>
+          {Array.from({ length: 12 }, (_, i) => (
+            <Circle key={i} cx={x + w * (0.09 + ((i * 31 + floor) % 82) / 100)} cy={y + h * (0.45 + (i * 13 % 43) / 100)}
+              r={Math.min(w, h) * (region === 0 ? 0.007 + i % 3 * 0.005 : 0.005)}
+              color={region === 1 ? eq.amberSoft : eq.coolWhite} style={region === 0 ? 'stroke' : 'fill'} strokeWidth={1.5} />
+          ))}
+        </Group>
+      )}
       {[-1, 1].map(side => (
         <Line key={side} p1={vec(cx + side * signW * 0.34, y)} p2={vec(cx + side * signW * 0.34, cy)} strokeWidth={4} color={eq.steelEdge} />
       ))}

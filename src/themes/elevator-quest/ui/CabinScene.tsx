@@ -7,7 +7,7 @@
 //   foreground  angled side walls with sliding reflections, handrail, maintenance labels
 // Door motion and travel run on the UI thread from the simulation's phase, timing, and trip.
 // Nothing here decides what the elevator does. Reduced motion: no parallax at all.
-import { Canvas, Group, Line, Path, Rect, RoundedRect, Skia, vec } from '@shopify/react-native-skia';
+import { Canvas, Group, Image, useImage, type SkImage, Line, Path, Rect, RoundedRect, Skia, vec } from '@shopify/react-native-skia';
 import { memo, useEffect, useMemo } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { Easing, useDerivedValue, useFrameCallback, useSharedValue, withTiming } from 'react-native-reanimated';
@@ -26,6 +26,7 @@ export interface CabinSceneProps {
   timing: ElevatorTiming;
   power: 'off' | 'on' | 'restoring';
   repairFloor: number;
+  repaired: boolean;
   reducedMotion: boolean;
   /** Concept Rescue: the cabin steps back (dimmer, quieter) so the practice board leads. */
   calm?: boolean;
@@ -35,9 +36,11 @@ const metal = celBands(T.palette.metal, T);
 const panel = celBands(T.palette.paint, T);
 const floorBands = celBands(T.palette.floor, T);
 
-export const CabinScene = memo(function CabinScene({ box, elevator, timing, power, repairFloor, reducedMotion, calm = false }: CabinSceneProps) {
+export const CabinScene = memo(function CabinScene({ box, elevator, timing, power, repairFloor, repaired, reducedMotion, calm = false }: CabinSceneProps) {
   const { width: w, height: h } = box;
   const g = useMemo(() => cabinGeometry({ width: w, height: h }), [w, h]);
+  const doors = useImage(require('../../../../assets/themes/elevator-quest/doors.png'));
+  const atlas = useImage(require('../../../../assets/themes/elevator-quest/landings.png'));
   const motion = reducedMotion ? 'reduced' : 'normal';
 
   // Initial value from the phase alone; the effect below aligns it with the clock.
@@ -93,7 +96,7 @@ export const CabinScene = memo(function CabinScene({ box, elevator, timing, powe
   const rightDoorX = useDerivedValue(() => g.door.x + g.door.w / 2 + door.get() * (g.door.w / 2 - 6));
   const leftDoorTransform = useDerivedValue(() => [{ translateX: leftDoorX.get() - g.door.x }]);
   const rightDoorTransform = useDerivedValue(() => [{ translateX: rightDoorX.get() - (g.door.x + g.door.w / 2) }]);
-  const dim = useDerivedValue(() => Math.max(0.49 * (1 - light.get()), 0.45 * calmDim.get()));
+  const dim = useDerivedValue(() => Math.max(0.36 * (1 - light.get()), 0.45 * calmDim.get()));
   const ceilingGlow = useDerivedValue(() => 0.25 + 0.75 * light.get());
 
   const paths = useMemo(() => {
@@ -110,7 +113,17 @@ export const CabinScene = memo(function CabinScene({ box, elevator, timing, powe
   const leftWallClip = paths.leftWall;
   const rightWallClip = paths.rightWall;
 
-  const landingLit = power !== 'off' && !(elevator.floor === repairFloor && power !== 'on');
+  const landingLit = power !== 'off';
+  const darkHall = elevator.floor === repairFloor && !repaired;
+  const restored = useSharedValue(darkHall || power === 'restoring' ? 0.14 : 1);
+  useEffect(() => {
+    if (power !== 'restoring') {
+      restored.set(darkHall ? 0.14 : 1);
+      return;
+    }
+    restored.set(0.14);
+    restored.set(withTiming(1, { duration: reducedMotion ? 500 : 1700, easing: Easing.inOut(Easing.quad) }));
+  }, [power, reducedMotion, restored, darkHall]);
   const number = useMemo(() => {
     const s = stencilText(String(elevator.floor), 0, 0, g.landingNumber.height);
     const left = Math.min(...s.rects.map(r => r.x));
@@ -122,8 +135,8 @@ export const CabinScene = memo(function CabinScene({ box, elevator, timing, powe
 
   // Vision panels: a narrow glass slot in each door leaf.
   const slotW = Math.max(6, g.door.w * 0.05);
-  const slotH = g.door.h * 0.42;
-  const slotY = g.door.y + g.door.h * 0.2;
+  const slotH = g.door.h * 0.36;
+  const slotY = g.door.y + g.door.h * 0.19;
   const leftSlotX = g.door.x + g.door.w / 2 - slotW - g.door.w * 0.07;
   const rightSlotX = g.door.x + g.door.w / 2 + g.door.w * 0.07;
   const leftSlotClip = useMemo(() => Skia.XYWHRect(leftSlotX, slotY, slotW, slotH), [leftSlotX, slotY, slotW, slotH]);
@@ -166,7 +179,9 @@ export const CabinScene = memo(function CabinScene({ box, elevator, timing, powe
           <Rect x={g.door.x} y={g.door.y} width={g.door.w} height={g.door.h} color={eq.night} />
           {landingLit ? (
             <>
-              <Landing door={g.door} floor={elevator.floor} cy={g.landingNumber.y + g.landingNumber.height / 2} height={g.landingNumber.height} width={number.width} />
+              <Group opacity={restored}>
+              <Landing repairFloor={repairFloor} reducedMotion={reducedMotion} atlas={atlas} door={g.door} floor={elevator.floor} cy={g.landingNumber.y + g.landingNumber.height / 2} height={g.landingNumber.height} width={number.width} />
+              </Group>
               {/* Painted stencil floor number: vector shapes, no font needed. */}
               {number.rects.map((r, i) => (
                 <Rect key={i} x={r.x} y={r.y} width={r.w} height={r.h} color={eq.coolWhite} opacity={0.88} />
@@ -176,7 +191,7 @@ export const CabinScene = memo(function CabinScene({ box, elevator, timing, powe
 
           {/* ---- gameplay: doors (fixed plane), with vision panels onto the shaft ---- */}
           <Group transform={leftDoorTransform}>
-            <DoorLeaf x={g.door.x} y={g.door.y} w={g.door.w / 2} h={g.door.h} side="left" />
+            <DoorLeaf texture={doors} x={g.door.x} y={g.door.y} w={g.door.w / 2} h={g.door.h} side="left" />
             <Group clip={leftSlotClip}>
               <Rect x={leftSlotX} y={slotY} width={slotW} height={slotH} color={eq.recess} />
               <Group transform={shaftTransform}>
@@ -185,10 +200,10 @@ export const CabinScene = memo(function CabinScene({ box, elevator, timing, powe
                 ))}
               </Group>
             </Group>
-            <Rect x={leftSlotX} y={slotY} width={slotW} height={slotH} color={eq.steelEdge} style="stroke" strokeWidth={1.5} />
+            <Rect x={leftSlotX} y={slotY} width={slotW} height={slotH} color={eq.amberSoft} style="stroke" strokeWidth={2} />
           </Group>
           <Group transform={rightDoorTransform}>
-            <DoorLeaf x={g.door.x + g.door.w / 2} y={g.door.y} w={g.door.w / 2} h={g.door.h} side="right" />
+            <DoorLeaf texture={doors} x={g.door.x + g.door.w / 2} y={g.door.y} w={g.door.w / 2} h={g.door.h} side="right" />
             <Group clip={rightSlotClip}>
               <Rect x={rightSlotX} y={slotY} width={slotW} height={slotH} color={eq.recess} />
               <Group transform={shaftTransform}>
@@ -197,7 +212,7 @@ export const CabinScene = memo(function CabinScene({ box, elevator, timing, powe
                 ))}
               </Group>
             </Group>
-            <Rect x={rightSlotX} y={slotY} width={slotW} height={slotH} color={eq.steelEdge} style="stroke" strokeWidth={1.5} />
+            <Rect x={rightSlotX} y={slotY} width={slotW} height={slotH} color={eq.amberSoft} style="stroke" strokeWidth={2} />
           </Group>
         </Group>
 
@@ -303,7 +318,14 @@ function FrameShape({ r, inner }: { r: R; inner: R }) {
   );
 }
 
-function DoorLeaf({ x, y, w, h, side }: { x: number; y: number; w: number; h: number; side: 'left' | 'right' }) {
+function DoorLeaf({ texture, x, y, w, h, side }: { texture: SkImage | null; x: number; y: number; w: number; h: number; side: 'left' | 'right' }) {
+  if (texture) {
+    return (
+      <Group clip={Skia.XYWHRect(x, y, w, h)}>
+        <Image image={texture} fit="fill" x={side === 'left' ? x : x - w} y={y} width={2 * w} height={h} />
+      </Group>
+    );
+  }
   // Brushed door leaf as flat bands: base, a light band toward the key light, a shadow seam.
   const seamX = side === 'left' ? x + w - 3 : x;
   return (

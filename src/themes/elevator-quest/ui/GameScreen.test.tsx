@@ -50,6 +50,8 @@ describe('Floor 15 screen', () => {
         <GameScreen session={session} />
       </SafeAreaProvider>,
     );
+    expect(s.view().lifty.voice).toBe('intro');
+    expect(screen.getByLabelText('Hear Lifty')).toBeTruthy();
     // A real panel: twenty floors and both door buttons.
     for (const f of [1, 8, 15, 20]) expect(screen.getByLabelText(`Floor ${f}`)).toBeTruthy();
     expect(screen.getByLabelText('DOOR OPEN')).toBeTruthy();
@@ -59,6 +61,7 @@ describe('Floor 15 screen', () => {
       activate('DOOR OPEN');
       await time.runUntil(() => settled(s)() && s.view().stage === 'task');
     });
+    expect(s.view().lifty.voice).toBe('kit');
     expect(screen.getByText(/POWER RESTORATION/)).toBeTruthy();
     // The landing's painted floor number is vector art; its sign is announced for screen readers.
     expect(screen.getByLabelText(`Landing sign: floor ${s.view().elevator.floor}`)).toBeTruthy();

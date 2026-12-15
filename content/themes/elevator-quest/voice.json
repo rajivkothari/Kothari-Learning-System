@@ -1,0 +1,74 @@
+{
+  "intro": {
+    "text": "Hi, engineer! I'm Lifty. Floor fifteen's gone dark. Press Door Open to wake the lift.",
+    "ms": 7090
+  },
+  "wake": {
+    "text": "There she is!",
+    "ms": 1200
+  },
+  "kit": {
+    "text": "First stop, the repair kit. Which floor do we need?",
+    "ms": 3786
+  },
+  "tool": {
+    "text": "Let's pick up the toolbox!",
+    "ms": 1823
+  },
+  "map": {
+    "text": "See the shaft map? Tap the floor with the spare parts.",
+    "ms": 3734
+  },
+  "beacon": {
+    "text": "Listen, the crew's calling from near the beacon.",
+    "ms": 2992
+  },
+  "dock": {
+    "text": "Next stop, the loading dock.",
+    "ms": 2181
+  },
+  "cargo": {
+    "text": "Let's fill the lift. Check the weight limit, then press Door Close.",
+    "ms": 4803
+  },
+  "full": {
+    "text": "Full load! Take us to floor fifteen.",
+    "ms": 3330
+  },
+  "wrong": {
+    "text": "Let's count again, starting from the next floor.",
+    "ms": 2774
+  },
+  "clue": {
+    "text": "Here's a clue.",
+    "ms": 1074
+  },
+  "rescue": {
+    "text": "Let's try a practice run together.",
+    "ms": 2200
+  },
+  "right": {
+    "text": "Right floor!",
+    "ms": 1262
+  },
+  "nice": {
+    "text": "Nice work!",
+    "ms": 1311
+  },
+  "over": {
+    "text": "Too heavy. Take a crate off.",
+    "ms": 2463
+  },
+  "under": {
+    "text": "There's room for more!",
+    "ms": 1416
+  },
+  "complete": {
+    "text": "You did it! Look, the lights are back on! Floor fifteen has power again.",
+    "ms": 6085
+  },
+  "free": {
+    "text": "The lift is all yours. Ride anywhere!",
+    "ms": 3142
+  }
+}

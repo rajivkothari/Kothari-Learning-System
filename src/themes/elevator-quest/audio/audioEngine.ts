@@ -12,8 +12,10 @@ import type { AudioCue } from './cues';
 import { gainFor, type AudioSettings } from './mix';
 import { createPlayer, type Player } from './player';
 import { SLOT_SPECS, SOUND_SLOTS, type ElevatorSoundProfile, type SoundSlot } from './profile';
+import { voiceFiles } from './voiceFiles';
 
 export interface AudioEngine {
+  speak?(line: keyof typeof voiceFiles | undefined): boolean;
   handle(cues: readonly AudioCue[]): void;
   setSettings(settings: AudioSettings): void;
   /** App backgrounded: stop loops. Foregrounded: restart the ones that should be running. */
@@ -34,6 +36,13 @@ export async function createAudioEngine(profile: ElevatorSoundProfile, initial: 
   };
   let lastRequestAt: number | null = null;
   let played = 0;
+  let narration: Player | undefined;
+  let suspended = false;
+  const stopVoice = () => {
+    narration?.remove();
+    narration = undefined;
+  };
+  const voiceLevel = () => settings.output === 'quiet' ? 0.38 : 0.74;
   const pools = new Map<string, { players: Player[]; next: number }>();
   const loops = new Map<SoundSlot, Player>();
   const running = new Set<SoundSlot>();
@@ -140,6 +149,21 @@ export async function createAudioEngine(profile: ElevatorSoundProfile, initial: 
   }
 
   return {
+    speak(line) {
+      // One narrator at a time. Never queue a stale instruction behind a gesture.
+      stopVoice();
+      if (!line || suspended || settings.output === 'muted' || !gate.isOpen()) return false;
+      try {
+        narration = createPlayer(voiceFiles[line], report);
+        narration.volume = voiceLevel();
+        narration.play();
+        played++;
+        return true;
+      } catch (e) {
+        report(e);
+        return false;
+      }
+    },
     handle(cues) {
       for (const c of cues) {
         if (c.action === 'play') play(c.slot);
@@ -149,6 +173,8 @@ export async function createAudioEngine(profile: ElevatorSoundProfile, initial: 
     },
     setSettings(next) {
       settings = next;
+      if (next.output === 'muted') stopVoice();
+      else if (narration) narration.volume = voiceLevel();
       // Mute tails immediately, including the travel fade after braking.
       if (next.output === 'muted') {
         for (const pool of pools.values()) for (const player of pool.players) player.pause();
@@ -160,12 +186,17 @@ export async function createAudioEngine(profile: ElevatorSoundProfile, initial: 
       }
     },
     suspend() {
+      suspended = true;
+      stopVoice();
       for (const slot of running) loops.get(slot)?.pause();
     },
     resume() {
+      suspended = false;
       if (gate.isOpen()) for (const slot of running) loops.get(slot)?.play();
     },
     release() {
+      suspended = true;
+      stopVoice();
       unsubscribeGate();
       for (const slot of [...fades.keys()]) stopFade(slot);
       for (const p of loops.values()) p.remove();

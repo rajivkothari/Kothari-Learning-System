@@ -75,7 +75,7 @@ export function cabinGeometry(box: Pick<Box, 'width' | 'height'>): CabinGeometry
   const lightW2 = (w * 0.56) / lightCount - 8;
   const lights = Array.from({ length: lightCount }, (_, i) => ({ x: w * 0.22 + i * (lightW2 + 8) + 4, y: ceilH * 0.3, w: lightW2, h: Math.max(4, ceilH * 0.4) }));
 
-  const numberH = Math.min(doorH * 0.36, doorW * 0.42);
+  const numberH = Math.min(doorH * 0.144, doorW * 0.27);
   const labelSize = Math.max(9, Math.min(12, w * 0.016));
   // One maintenance label, low on the left wall (the right side hosts the shaft map).
   const labels = panels.length ? [{ text: 'SERVICE CAR 2 · INSPECTED', x: panels[0]!.x + 8, y: floorY - 24, size: labelSize }].filter((l) => l.x + l.text.length * l.size * 0.62 < frame.x) : [];
@@ -91,7 +91,7 @@ export function cabinGeometry(box: Pick<Box, 'width' | 'height'>): CabinGeometry
     sideLights,
     sideInset,
     handrailY: floorY - Math.max(28, h * 0.22),
-    landingNumber: { cx: dx + doorW / 2, y: dy + doorH * 0.24, height: numberH },
+    landingNumber: { cx: dx + doorW / 2, y: dy + doorH * 0.035, height: numberH },
     labels,
   };
 }

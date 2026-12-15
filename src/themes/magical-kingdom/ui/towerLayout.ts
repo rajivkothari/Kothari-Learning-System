@@ -25,7 +25,7 @@ export const TOWER_ART = {
   height: 1421,
   panel: { x: 148, y: 290, w: 252, h: 730 },
   crown: { x: 157, y: 0, w: 232, h: 150 },
-  window: { width: 46, height: 120 },
+  window: { width: 160, height: 453 },
   /** A slim tower shows the painting down to here (just under the windows): the door and roses are cut off. */
   slimBottom: 1040,
 } as const;

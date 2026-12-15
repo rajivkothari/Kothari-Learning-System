@@ -48,23 +48,23 @@
     },
     {
       "path": "assets/themes/magical-kingdom/tower/window-dark.png",
-      "tool": "Canva generate-image, then Canva remove-background (Canva connector, 2026-12-12)",
+      "tool": "Canva generate-image (2026-12-12), Canva upscale-image 4x (2026-12-15)",
       "prompt": "Two small fairy-tale castle tower windows side by side, plain white background. Identical narrow arched windows, thin warm gold frame, small pale stone sill. Soft painted storybook style. Left unlit, deep dusky violet glass; right lit with a warm golden lantern glow. Front view, no text.",
-      "processing": "Background removed in Canva; cut from the background-removed preview (199x150) as the left window. The full-resolution export (design DAHdgH8Fe_4) repainted the content and was not used. Low resolution: replace with a full-size sprite when one is made.",
-      "width": 46,
-      "height": 120,
+      "processing": "The original window-pair generation (Canva media MAHdgBcnfjk, white background) upscaled 4x in Canva (media MAHdz3udfw0, 9344x7040 JPEG), downloaded, reduced to a quarter, white background made transparent locally (colour-to-alpha against white, the window silhouette kept fully opaque), the left (unlit) window cropped to its frame and sill and resized to 160x453. Same painting as the earlier 46x120 sprite, at full size.",
+      "width": 160,
+      "height": 453,
       "transparent": true,
-      "sha256": "564951dcc7491299b51c96036ef7b01b263bd3b7e934dcd62eaedb74ba45e7c3"
+      "sha256": "3f1bac773be0f347369ab1c1b8db023130a95cdb377b41a6d180d9176d835670"
     },
     {
       "path": "assets/themes/magical-kingdom/tower/window-lit.png",
-      "tool": "Canva generate-image, then Canva remove-background (Canva connector, 2026-12-12)",
+      "tool": "Canva generate-image (2026-12-12), Canva upscale-image 4x (2026-12-15)",
       "prompt": "Same generation as window-dark.png (the right, lit window).",
-      "processing": "Cut from the same background-removed preview as the right window. Same low-resolution note.",
-      "width": 46,
-      "height": 119,
+      "processing": "The original window-pair generation (Canva media MAHdgBcnfjk, white background) upscaled 4x in Canva (media MAHdz3udfw0, 9344x7040 JPEG), downloaded, reduced to a quarter, white background made transparent locally (colour-to-alpha against white, the window silhouette kept fully opaque), the right (lit) window cropped to its frame and sill and resized to 160x453. Same painting as the earlier 46x120 sprite, at full size.",
+      "width": 160,
+      "height": 453,
       "transparent": true,
-      "sha256": "831bebfeddaca13a94e5686bfbb1b98df8d65870c57a4ccae6726fd69b939329"
+      "sha256": "cda7632db48b9dbd3382fc99be3f4e14b22cc4bd6e0be5a4744a6c0e473a702f"
     }
   ]
 }

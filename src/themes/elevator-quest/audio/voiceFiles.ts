@@ -1,0 +1,21 @@
+// Keep Metro requires static so every line works offline.
+export const voiceFiles = {
+  intro: require('../../../../assets/themes/elevator-quest/voice/intro.wav'),
+  wake: require('../../../../assets/themes/elevator-quest/voice/wake.wav'),
+  kit: require('../../../../assets/themes/elevator-quest/voice/kit.wav'),
+  tool: require('../../../../assets/themes/elevator-quest/voice/tool.wav'),
+  map: require('../../../../assets/themes/elevator-quest/voice/map.wav'),
+  beacon: require('../../../../assets/themes/elevator-quest/voice/beacon.wav'),
+  dock: require('../../../../assets/themes/elevator-quest/voice/dock.wav'),
+  cargo: require('../../../../assets/themes/elevator-quest/voice/cargo.wav'),
+  full: require('../../../../assets/themes/elevator-quest/voice/full.wav'),
+  wrong: require('../../../../assets/themes/elevator-quest/voice/wrong.wav'),
+  clue: require('../../../../assets/themes/elevator-quest/voice/clue.wav'),
+  rescue: require('../../../../assets/themes/elevator-quest/voice/rescue.wav'),
+  right: require('../../../../assets/themes/elevator-quest/voice/right.wav'),
+  nice: require('../../../../assets/themes/elevator-quest/voice/nice.wav'),
+  over: require('../../../../assets/themes/elevator-quest/voice/over.wav'),
+  under: require('../../../../assets/themes/elevator-quest/voice/under.wav'),
+  complete: require('../../../../assets/themes/elevator-quest/voice/complete.wav'),
+  free: require('../../../../assets/themes/elevator-quest/voice/free.wav'),
+} as const;

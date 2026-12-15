@@ -3,18 +3,19 @@
 // profile for an asset and the mix for a gain, and plays. Swapping the profile swaps the
 // elevator's whole character.
 //
-// expo-audio API used (checked against the installed 57.0.5 type definitions, 2026-10-06):
-// createAudioPlayer(source), player.play(), pause(), seekTo(seconds), volume, loop, remove(),
-// setAudioModeAsync({ playsInSilentMode, shouldPlayInBackground, interruptionMode }).
-import { createAudioPlayer, setAudioModeAsync, type AudioPlayer } from 'expo-audio';
+// Player adapters keep native playback and browser cancellation separate.
+import { setAudioModeAsync } from 'expo-audio';
 
 import { AUDIO_ASSETS } from './assets';
 import { createAudioGate } from './audioGate';
 import type { AudioCue } from './cues';
 import { gainFor, type AudioSettings } from './mix';
+import { createPlayer, type Player } from './player';
 import { SLOT_SPECS, SOUND_SLOTS, type ElevatorSoundProfile, type SoundSlot } from './profile';
+import { voiceFiles } from './voiceFiles';
 
 export interface AudioEngine {
+  speak?(line: keyof typeof voiceFiles | undefined): boolean;
   handle(cues: readonly AudioCue[]): void;
   setSettings(settings: AudioSettings): void;
   /** App backgrounded: stop loops. Foregrounded: restart the ones that should be running. */
@@ -30,10 +31,20 @@ const POOL = 3;
 export async function createAudioEngine(profile: ElevatorSoundProfile, initial: AudioSettings, now: () => number = () => performance.now()): Promise<AudioEngine> {
   let settings = initial;
   let error: string | null = null;
+  const report = (e: unknown) => {
+    error = e instanceof Error ? e.message : String(e);
+  };
   let lastRequestAt: number | null = null;
   let played = 0;
-  const pools = new Map<string, { players: AudioPlayer[]; next: number }>();
-  const loops = new Map<SoundSlot, AudioPlayer>();
+  let narration: Player | undefined;
+  let suspended = false;
+  const stopVoice = () => {
+    narration?.remove();
+    narration = undefined;
+  };
+  const voiceLevel = () => settings.output === 'quiet' ? 0.38 : 0.74;
+  const pools = new Map<string, { players: Player[]; next: number }>();
+  const loops = new Map<SoundSlot, Player>();
   const running = new Set<SoundSlot>();
   const fades = new Map<SoundSlot, ReturnType<typeof setInterval>>();
   // Browsers block sound until the first gesture (native: always open). Loops that should be
@@ -47,7 +58,7 @@ export async function createAudioEngine(profile: ElevatorSoundProfile, initial: 
         p.volume = gainFor(profile, slot, settings);
         p.play();
       } catch (e) {
-        error = e instanceof Error ? e.message : String(e);
+        report(e);
       }
     }
   });
@@ -62,15 +73,15 @@ export async function createAudioEngine(profile: ElevatorSoundProfile, initial: 
       const source = AUDIO_ASSETS[spec.asset];
       if (source === undefined) throw new Error(`Missing audio asset "${spec.asset}" for ${slot}`);
       if (SLOT_SPECS[slot].loop) {
-        const p = createAudioPlayer(source);
+        const p = createPlayer(source, report);
         p.loop = true;
         loops.set(slot, p);
       } else if (!pools.has(spec.asset)) {
-        pools.set(spec.asset, { players: Array.from({ length: POOL }, () => createAudioPlayer(source)), next: 0 });
+        pools.set(spec.asset, { players: Array.from({ length: POOL }, () => createPlayer(source, report)), next: 0 });
       }
     }
   } catch (e) {
-    error = e instanceof Error ? e.message : String(e);
+    report(e);
   }
 
   const stopFade = (slot: SoundSlot) => {
@@ -93,7 +104,7 @@ export async function createAudioEngine(profile: ElevatorSoundProfile, initial: 
       player.play();
       played += 1;
     } catch (e) {
-      error = e instanceof Error ? e.message : String(e);
+      report(e);
     }
   }
 
@@ -108,7 +119,7 @@ export async function createAudioEngine(profile: ElevatorSoundProfile, initial: 
       void p.seekTo(0);
       p.play();
     } catch (e) {
-      error = e instanceof Error ? e.message : String(e);
+      report(e);
     }
   }
 
@@ -138,6 +149,21 @@ export async function createAudioEngine(profile: ElevatorSoundProfile, initial: 
   }
 
   return {
+    speak(line) {
+      // One narrator at a time. Never queue a stale instruction behind a gesture.
+      stopVoice();
+      if (!line || suspended || settings.output === 'muted' || !gate.isOpen()) return false;
+      try {
+        narration = createPlayer(voiceFiles[line], report);
+        narration.volume = voiceLevel();
+        narration.play();
+        played++;
+        return true;
+      } catch (e) {
+        report(e);
+        return false;
+      }
+    },
     handle(cues) {
       for (const c of cues) {
         if (c.action === 'play') play(c.slot);
@@ -147,18 +173,30 @@ export async function createAudioEngine(profile: ElevatorSoundProfile, initial: 
     },
     setSettings(next) {
       settings = next;
+      if (next.output === 'muted') stopVoice();
+      else if (narration) narration.volume = voiceLevel();
+      // Mute tails immediately, including the travel fade after braking.
+      if (next.output === 'muted') {
+        for (const pool of pools.values()) for (const player of pool.players) player.pause();
+        for (const slot of [...fades.keys()]) stopLoop(slot, 0);
+      }
       for (const slot of running) {
         const p = loops.get(slot);
         if (p && !fades.has(slot)) p.volume = gainFor(profile, slot, settings);
       }
     },
     suspend() {
+      suspended = true;
+      stopVoice();
       for (const slot of running) loops.get(slot)?.pause();
     },
     resume() {
+      suspended = false;
       if (gate.isOpen()) for (const slot of running) loops.get(slot)?.play();
     },
     release() {
+      suspended = true;
+      stopVoice();
       unsubscribeGate();
       for (const slot of [...fades.keys()]) stopFade(slot);
       for (const p of loops.values()) p.remove();

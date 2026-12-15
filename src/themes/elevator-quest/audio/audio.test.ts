@@ -3,6 +3,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 
+import voice from '../../../../content/themes/elevator-quest/voice.json';
 import manifest from '../../../../assets/themes/elevator-quest/audio/manifest.json';
 import { NORMAL_TIMING, REDUCED_TIMING, createElevator, run, type ElevatorConfig, type ElevatorInput } from '../sim/elevator';
 import { createCueMapper, type AudioCue } from './cues';
@@ -126,6 +127,33 @@ describe('sound assets', () => {
   it('no synthesized placeholder is presented as an authentic recording', () => {
     for (const [id, a] of Object.entries(assets)) {
       if (/synthesi/i.test(a.source)) expect({ id, authentic: a.authentic, replace: a.replace }).toEqual({ id, authentic: false, replace: true });
+    }
+  });
+
+  it('keeps headroom in every rendered sound and smooth joins on loops', () => {
+    for (const entry of Object.values(assets)) {
+      const wav = fs.readFileSync(path.join(dir, entry.file));
+      let peak = 0;
+      for (let i = 44; i < wav.length; i += 2) peak = Math.max(peak, Math.abs(wav.readInt16LE(i)));
+      expect(peak).toBeGreaterThan(1000);
+      expect(peak).toBeLessThan(22000);
+      if (entry.loop) expect(Math.abs(wav.readInt16LE(44) - wav.readInt16LE(wav.length - 2))).toBeLessThan(800);
+    }
+  });
+
+  it('bundles a timed, audible offline clip for every Lifty cue', () => {
+    const map = fs.readFileSync(path.join(__dirname, 'voiceFiles.ts'), 'utf8');
+    for (const [name, { text, ms }] of Object.entries(voice)) {
+      expect(text.trim().length).toBeGreaterThan(0);
+      expect(map).toContain(name + ": require('../../../../assets/themes/elevator-quest/voice/" + name + ".wav')");
+      const clip = fs.readFileSync(path.join(dir, '..', 'voice', name + '.wav'));
+      expect(clip.readUInt32LE(24)).toBe(22050);
+      const offset = clip.indexOf('data') + 8;
+      expect(Math.round((clip.length - offset) / 44.1)).toBe(ms);
+      let peak = 0;
+      for (let i = offset; i < clip.length; i += 2) peak = Math.max(peak, Math.abs(clip.readInt16LE(i)));
+      expect(peak).toBeGreaterThan(1500);
+      expect(peak).toBeLessThan(30000);
     }
   });
 

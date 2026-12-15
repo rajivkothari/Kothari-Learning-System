@@ -4,6 +4,9 @@
 // profile, not touching logic. Asset ids resolve through the audio manifest.
 
 export const SOUND_SLOTS = [
+  'crateIn',
+  'crateOut',
+  'clue',
   'floorButtonPress', // mechanical click of a floor button
   'floorButtonActivate', // soft confirmation when a call registers (button lights)
   'doorButtonPress', // click of Door Open / Door Close
@@ -32,6 +35,9 @@ export interface SlotSpec {
 }
 
 export const SLOT_SPECS: Record<SoundSlot, SlotSpec> = {
+  crateIn: { category: 'interface', loop: false, essential: true },
+  crateOut: { category: 'interface', loop: false, essential: true },
+  clue: { category: 'interface', loop: false, essential: true },
   floorButtonPress: { category: 'interface', loop: false, essential: true },
   floorButtonActivate: { category: 'interface', loop: false, essential: true },
   doorButtonPress: { category: 'interface', loop: false, essential: true },
@@ -67,6 +73,9 @@ export const PROTOTYPE_MODERN: ElevatorSoundProfile = {
   id: 'prototype-modern',
   label: 'Modern traction elevator (synthesized prototype)',
   slots: {
+    crateIn: { asset: 'crate-in', gain: 0.65 },
+    crateOut: { asset: 'crate-out', gain: 0.65 },
+    clue: { asset: 'clue', gain: 0.65 },
     floorButtonPress: { asset: 'button-click', gain: 0.9 },
     floorButtonActivate: { asset: 'button-confirm', gain: 0.5 },
     doorButtonPress: { asset: 'button-click', gain: 0.8 },

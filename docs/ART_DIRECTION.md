@@ -72,7 +72,7 @@ Floor buttons are hardware: steel bezel, recessed face, engraved number, lamp ri
 
 ## Animation
 
-Animation communicates cause, state, consequence or accomplishment. Nothing moves for decoration.
+Animation communicates cause, state, consequence or accomplishment. A brief drift of bubbles, pollen or light marks arrival at a new location. Reduced Motion removes the drift and Lifty’s joint movement.
 
 - cause: the button drops when pressed (immediate)
 - state: doors, the indicator, the lamp ring
@@ -99,7 +99,7 @@ ACCESSIBILITY.md is the rule set. Visual specifics:
 
 ## Performance
 
-Cheap by construction: flat fills, a few paths, no blur masks in the cabin, no offscreen layers. The two frame callbacks (shaft map, cabin travel) run only while the car moves. Reanimated transforms move the doors and parallax layers without React renders. None of this is measured on a Fire tablet yet. Renderer acceptance stays provisional until a Device Lab run exists.
+The cabin combines vector controls with two local textures for the doors and landing views. The two frame callbacks (shaft map, cabin travel) run only while the car moves. Reanimated transforms move the doors and parallax layers without React renders. None of this is measured on a Fire tablet yet. Renderer acceptance stays provisional until a Device Lab run exists.
 
 ## Engineer World
 

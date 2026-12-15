@@ -12,7 +12,7 @@ import corePack from '../../../content/packs/core.json';
 import { BUILT_IN_GENERATORS, ContentPackSchema, MissionPackSchema, PlacementSchema } from '../../engine';
 import { MISSIONS, PACK, PACK_GRAPH, POLICY, T0, graphOf } from '../../engine/testing/support';
 import type { SqlDatabase } from '../../persistence/driver';
-import { openNodeDatabase, type FaultPlan } from '../../persistence/testing/nodeDatabase';
+import { closeTestConnections, openNodeDatabase, type FaultPlan } from '../../persistence/testing/nodeDatabase';
 import { openGameRuntime, type GameRuntime, type RuntimeContent } from '../gameRuntime';
 
 export const CONTENT: RuntimeContent = {
@@ -44,7 +44,14 @@ export const CORE_CONTENT: RuntimeContent = {
 
 export function tempDir(): { file: string; cleanup: () => void } {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'runtime-'));
-  return { file: path.join(dir, 'game.db'), cleanup: () => fs.rmSync(dir, { recursive: true, force: true }) };
+  const file = path.join(dir, 'game.db');
+  return {
+    file,
+    cleanup() {
+      closeTestConnections(file);
+      fs.rmSync(dir, { recursive: true, force: true });
+    },
+  };
 }
 
 /** Advances one second per call. Shared across reopen so time keeps moving forward. */

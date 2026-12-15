@@ -39,6 +39,8 @@ export type LiftyMood = 'neutral' | 'thinking' | 'helping' | 'concerned' | 'sati
  * pause: the panel is locked while Lifty explains a consequence, just before a Concept Rescue.
  * rescue: Concept Rescue. The job is paused and a test-run example takes the stage.
  */
+type VoiceLine = keyof typeof import('../../../../content/themes/elevator-quest/voice.json');
+
 export type Stage = 'loading' | 'intro' | 'reposition' | 'task' | 'riding' | 'success' | 'pause' | 'cargo' | 'rescue' | 'finale' | 'complete' | 'freeRide' | 'error';
 export type Motion = 'normal' | 'reduced';
 
@@ -94,7 +96,7 @@ export interface DirectorView {
   timing: ElevatorTiming;
   objective: string;
   progress: { stepId: string; label: string; done: boolean; current: boolean }[];
-  lifty: { mood: LiftyMood; line: string; seq: number };
+  lifty: { mood: LiftyMood; line: string; voice?: VoiceLine; seq: number };
   task: TaskView | null;
   help: { stepId: string; label: string; offered: boolean } | null;
   /** Panel buttons ringed by a clue (never the answer, except for a demonstrated step). */
@@ -252,7 +254,7 @@ export function createFloor15Director(deps: DirectorDeps): Director {
     view = { ...view, ...patch };
     emit();
   };
-  const say = (line: string, mood: LiftyMood = 'neutral') => set({ lifty: { line, mood, seq: ++seq } });
+  const say = (line: string, mood: LiftyMood = 'neutral', voice?: VoiceLine) => set({ lifty: { line, mood, voice, seq: ++seq } });
   const nextCommandId = () => `${instanceId}:cmd${++commands}:${clock.now()}`;
   const track = <T>(p: Promise<T>): Promise<T> => {
     inFlight = inFlight.then(() => p.catch(() => undefined));
@@ -350,6 +352,8 @@ export function createFloor15Director(deps: DirectorDeps): Director {
     };
 
     if (next.status === 'completed') {
+      apply({ type: 'place', floor: FLOOR15.repairFloor, doors: 'open', at: clock.now() });
+      say(LINES.complete, 'satisfied', 'complete');
       set({ ...base, stage: 'complete', power: 'on', overlay: { title: LINES.completeTitle, lines: [LINES.powerOnline] } });
       apply({ type: 'setPanel', at: clock.now(), enabled: false });
       return;
@@ -358,7 +362,7 @@ export function createFloor15Director(deps: DirectorDeps): Director {
       set({ ...base, stage: 'intro', power: 'off' });
       apply({ type: 'place', at: clock.now(), floor: FLOOR15.homeFloor, doors: 'closed' });
       apply({ type: 'setPanel', at: clock.now(), enabled: false });
-      say(LINES.intro, 'helping');
+      say(LINES.intro, 'helping', 'intro');
       return;
     }
     if (next.narrative) {
@@ -368,7 +372,7 @@ export function createFloor15Director(deps: DirectorDeps): Director {
       if (cause !== 'advance') apply({ type: 'place', at: clock.now(), floor: FLOOR15.finaleRestoreFloor, doors: 'open' });
       apply({ type: 'setPanel', at: clock.now(), enabled: true, disabledFloors: others });
       tripKind = 'finale';
-      say(cause === 'resume' ? `${LINES.resume} ${LINES.finale}` : LINES.finale, 'helping');
+      say(cause === 'resume' ? `${LINES.resume} ${LINES.finale}` : LINES.finale, 'helping', 'full');
       log('task', { stepId: next.step?.id, kind: 'finale' });
       return;
     }
@@ -384,7 +388,7 @@ export function createFloor15Director(deps: DirectorDeps): Director {
       apply({ type: 'setPanel', at: clock.now(), enabled: false });
       if (activity.rescue?.status === 'active') return startRescue(activity.rescue);
       const cargoLine = cause === 'rescueReturn' ? rescueLine('backFill', { capacity, aboard }) : LINES.cargo(capacity, aboard);
-      say(cause === 'resume' ? `${LINES.resume} ${cargoLine}` : cargoLine, 'helping');
+      say(cause === 'resume' ? `${LINES.resume} ${cargoLine}` : cargoLine, 'helping', 'cargo');
       log('task', { stepId: activity.stepId, kind: 'cargo', capacity, aboard, waiting, challenge: activity.challenge });
       return;
     }
@@ -438,7 +442,11 @@ export function createFloor15Director(deps: DirectorDeps): Director {
     apply({ type: 'setPanel', at: clock.now(), enabled: true, disabledFloors: [] });
     const line = cause === 'rescueReturn' ? backLine(task) : taskLine(activity, task);
     set({ stage: 'task' });
-    say(cause === 'resume' ? `${LINES.resume} ${line}` : line, 'neutral');
+    const voice = activity.challenge === 'stretch' ? 'beacon'
+      : activity.challenge === 'masteryEncounter' ? 'dock'
+      : task.kind === 'shaft' ? 'map'
+      : activity.item.index === 0 ? 'kit' : 'tool';
+    say(cause === 'resume' ? `${LINES.resume} ${line}` : line, 'neutral', voice);
   }
 
   function backLine(task: TaskView): string {
@@ -479,7 +487,7 @@ export function createFloor15Director(deps: DirectorDeps): Director {
     tripKind = null;
     apply({ type: 'setPanel', at: clock.now(), enabled: false });
     set({ stage: 'rescue', rescue: { ...board, caption: exampleCaption(board), focus }, help: null, highlights: [], countAlong: null, beacon: null });
-    say(`${rescueLine('intro')} ${focus ?? rescueLine(board.kind === 'fill' ? 'generalFill' : 'general')}`, 'helping');
+    say(`${rescueLine('intro')} ${focus ?? rescueLine(board.kind === 'fill' ? 'generalFill' : 'general')}`, 'helping', 'rescue');
     log('rescue.start', { stepId: mission?.activity?.stepId, focus: r.focus, example: r.example.signature });
   }
 
@@ -536,7 +544,7 @@ export function createFloor15Director(deps: DirectorDeps): Director {
           const exAnswer = now.kind === 'fill' ? now.steps : now.origin + sign * now.steps;
           const right = now.kind === 'fill' ? rescueLine('exampleRightFill', { exAnswer }) : rescueLine('exampleRight', { exAnswer, exChange: now.steps });
           set({ rescue: { ...now, phase: 'right', caption: right } });
-          say(right, 'satisfied');
+          say(right, 'satisfied', 'nice');
           log('rescue.complete', { returnTo: complete.returnTo });
           schedule(() => enter(outcome.view, 'rescueReturn'), pauseFor(motion) + (motion === 'reduced' ? 400 : 1200));
         },
@@ -660,7 +668,7 @@ export function createFloor15Director(deps: DirectorDeps): Director {
                   : LINES.praise.noClue;
       set({ stage: 'success', highlights: [], countAlong: null });
       apply({ type: 'setPanel', at: clock.now(), enabled: false });
-      say(praise, 'satisfied');
+      say(praise, 'satisfied', helpUsed || task?.wrongTries ? 'nice' : 'right');
       log('task.done', { stepId: task?.stepId, ms: clock.now() - taskStartedAt });
       advanceAfterPause(p.outcome);
       return;
@@ -696,7 +704,7 @@ export function createFloor15Director(deps: DirectorDeps): Director {
     mission = p.outcome.view;
     changedPlan = false;
     apply({ type: 'setPanel', at: clock.now(), enabled: true, disabledFloors: [] });
-    say([explained ?? arrivedLine, explained ? '' : LINES.tryFromHere].filter(Boolean).join(' '), 'concerned');
+    say([explained ?? arrivedLine, explained ? '' : LINES.tryFromHere].filter(Boolean).join(' '), 'concerned', 'wrong');
     if (regenerated) {
       schedule(() => {
         say(LINES.regenerated, 'neutral');
@@ -758,12 +766,12 @@ export function createFloor15Director(deps: DirectorDeps): Director {
           const rescue = outcome.intents.find((i): i is Extract<PresentationIntent, { type: 'CONCEPT_RESCUE' }> => i.type === 'CONCEPT_RESCUE');
           if (rescue) {
             set({ task: { ...task, wrongTries: task.wrongTries + 1, cargo: { ...cargo, status } }, help: null });
-            say([overload ? LINES.overload(cargo.capacity) : LINES.underload, explained].filter(Boolean).join(' '), 'concerned');
+            say([overload ? LINES.overload(cargo.capacity) : LINES.underload, explained].filter(Boolean).join(' '), 'concerned', overload ? 'over' : 'under');
             schedule(() => startRescue(rescue.rescue), pauseFor(motion));
             return;
           }
           set({ task: { ...task, wrongTries: task.wrongTries + 1, cargo: { ...cargo, status } }, help: next ? helpFor(next, outcome.intents.some((i) => i.type === 'OFFER_SCAFFOLD')) : null });
-          say([overload ? LINES.overload(cargo.capacity) : LINES.underload, explained].filter(Boolean).join(' '), 'concerned');
+          say([overload ? LINES.overload(cargo.capacity) : LINES.underload, explained].filter(Boolean).join(' '), 'concerned', overload ? 'over' : 'under');
         },
         (e: unknown) => {
           log('commit', { commandId, ms: clock.now() - startedAt, ok: false, error: String(e) });
@@ -797,7 +805,7 @@ export function createFloor15Director(deps: DirectorDeps): Director {
           set({ saving: false, progress: progressFor(null, true) });
           schedule(() => {
             audioExtra({ at: clock.now(), action: 'play', slot: 'completion' });
-            say(LINES.complete, 'satisfied');
+            say(LINES.complete, 'satisfied', 'complete');
             set({
               power: 'on',
               maintenanceUnlocked: view.maintenanceUnlocked || unlocks.includes('eq.system.maintenance-panel'),
@@ -878,7 +886,7 @@ export function createFloor15Director(deps: DirectorDeps): Director {
       if (view.stage === 'intro' && !view.saving) {
         apply({ type: 'doorOpen', at: clock.now() });
         set({ power: 'on', saving: true });
-        say(LINES.introDone, 'satisfied');
+        say(LINES.introDone, 'satisfied', 'wake');
         const commandId = nextCommandId();
         void track(
           runtime.acknowledge(instanceId, { commandId, basedOn: revision }).then(
@@ -944,7 +952,8 @@ export function createFloor15Director(deps: DirectorDeps): Director {
               // The counting strategy shows how to START counting (at most two floors), never the stop.
               countAlong: kind === 'countStrategy' && move ? { from: move.start, direction: move.direction, steps: Math.min(2, move.change - 1) } : view.countAlong,
             });
-            say(helpLine(kind, move, cargo, revealed), 'helping');
+            audioExtra({ at: clock.now(), action: 'play', slot: 'clue' });
+            say(helpLine(kind, move, cargo, revealed), 'helping', 'clue');
           },
           () => {
             set({ saving: false });
@@ -963,7 +972,7 @@ export function createFloor15Director(deps: DirectorDeps): Director {
       if (view.stage !== 'cargo' || !task?.cargo || view.saving || task.cargo.status === 'accepted') return;
       if (task.cargo.loaded >= task.cargo.waiting) return;
       set({ task: { ...task, cargo: { ...task.cargo, loaded: task.cargo.loaded + 1, status: 'loading' } } });
-      audioExtra({ at: clock.now(), action: 'play', slot: 'doorOpened' });
+      audioExtra({ at: clock.now(), action: 'play', slot: 'crateIn' });
       log('cargo.load', { loaded: task.cargo.loaded + 1 });
     },
 
@@ -971,7 +980,7 @@ export function createFloor15Director(deps: DirectorDeps): Director {
       const task = view.task;
       if (view.stage !== 'cargo' || !task?.cargo || view.saving || task.cargo.status === 'accepted' || task.cargo.loaded === 0) return;
       set({ task: { ...task, cargo: { ...task.cargo, loaded: task.cargo.loaded - 1, status: 'loading' } } });
-      audioExtra({ at: clock.now(), action: 'play', slot: 'doorOpened' });
+      audioExtra({ at: clock.now(), action: 'play', slot: 'crateOut' });
       log('cargo.unload', { loaded: task.cargo.loaded - 1 });
     },
 
@@ -997,7 +1006,7 @@ export function createFloor15Director(deps: DirectorDeps): Director {
       set({ stage: 'freeRide', overlay: null, highlights: [] });
       apply({ type: 'setPanel', at: clock.now(), enabled: true, disabledFloors: [] });
       tripKind = 'free';
-      say(LINES.freeRide, 'satisfied');
+      say(LINES.freeRide, 'satisfied', 'free');
     },
 
     instanceId: () => instanceId,

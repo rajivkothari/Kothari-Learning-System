@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { PixelRatio, Platform, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import lines from '../../../../content/themes/elevator-quest/voice.json';
 import { PLAYTEST_ENABLED } from '../../../config/flags';
 import { environmentDescription } from '../../../platform/environment';
 import { useViewport } from '../../../presentation/viewport';
@@ -17,7 +18,7 @@ import { CabinScene } from './CabinScene';
 import { CargoBay } from './CargoBay';
 import { CompletionCard, HelpButton, IconButton, MissionStatus } from './Hud';
 import { cargoBoxFor } from './cargoLayout';
-import { computeLayout } from './layout';
+import { computeLayout, panelPad, PANEL_HEADER } from './layout';
 import { Lifty } from './Lifty';
 import { DISPLAY, eq } from './palette';
 import { ShaftMap } from './ShaftMap';
@@ -36,6 +37,21 @@ export function GameScreen({ session, reportRequest = 0 }: { session: Floor15Ses
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [report, setReport] = useState<string | null>(null);
   const { output, effects } = useSessionSettings(session).audio;
+
+  const [speech, setSpeech] = useState({ id: 0, duration: 0 });
+  const { voice, seq } = view.lifty;
+  const narrate = useCallback(() => {
+    const started = audio.speak?.(voice);
+    setSpeech(prev => ({ id: prev.id + 1, duration: started && voice ? lines[voice].ms : 0 }));
+  }, [audio, voice]);
+  useEffect(() => {
+    // Only speak the settled line when the director transitions through several states.
+    const timer = setTimeout(narrate, 80);
+    return () => {
+      clearTimeout(timer);
+      audio.speak?.(undefined);
+    };
+  }, [narrate, seq, audio]);
 
   /** Measure handler -> sound request for the playtest report (JS-side; not speaker latency). */
   const timed = useCallback(
@@ -93,19 +109,26 @@ export function GameScreen({ session, reportRequest = 0 }: { session: Floor15Ses
 
   const mapWidth = view.shaftMode === 'status' ? 64 : 96;
   const cabin = layout.cabin;
+  const shortMap = cabin.height < 195;
   const shaftBox = {
-    x: cabin.x + cabin.width - mapWidth - 10,
-    y: cabin.y + 64,
+    x: shortMap ? cabin.x : cabin.x + cabin.width - mapWidth - 10,
+    y: shortMap ? cabin.y : cabin.y + 64,
     width: mapWidth,
-    height: Math.max(120, cabin.height - 74),
+    height: shortMap ? cabin.height : cabin.height - 74,
   };
-  // In the cargo bay the dock and car take the whole cabin view; the shaft map steps aside.
-  const cargoBox = cargoBoxFor(cabin);
   const cargoStage = view.stage === 'cargo' && view.task?.cargo;
   const rescue = view.stage === 'rescue' ? view.rescue : null;
   // The test run takes the stage over the dimmed cabin; the panel stays visible but locked.
   // Portrait: whichever of cabin and panel area is bigger (Lifty stays visible between them).
   const panel = layout.panel;
+  // A shallow split view has less than one row of room for crates.
+  // Replace the number keys during loading, keeping the door controls in place.
+  const dockHeight = cargoStage && cabin.height < 260 && layout.orientation === 'portrait'
+    ? panel.height - panelPad(layout.button) * 2 - PANEL_HEADER - layout.button - layout.gap
+    : 0;
+  const cargoBox = dockHeight
+    ? { x: cabin.x, y: panel.y + panelPad(layout.button) + PANEL_HEADER, width: cabin.width, height: dockHeight, hideStatus: false }
+    : cargoBoxFor(cabin);
   const rescueBox =
     layout.orientation === 'landscape' || cabin.width * cabin.height >= panel.width * panel.height ? cabin : { x: cabin.x, y: panel.y, width: cabin.width, height: panel.height };
   const elevator = view.elevator;
@@ -113,8 +136,8 @@ export function GameScreen({ session, reportRequest = 0 }: { session: Floor15Ses
 
   return (
     <View style={styles.screen}>
-      <CabinScene box={cabin} elevator={elevator} timing={view.timing} power={view.power} repairFloor={FLOOR15.repairFloor} reducedMotion={view.motion === 'reduced'} calm={Boolean(rescue)} />
-      {cargoStage || rescue ? null : (
+      <CabinScene repaired={view.stage === 'complete' || view.stage === 'freeRide'} box={cabin} elevator={elevator} timing={view.timing} power={view.power} repairFloor={FLOOR15.repairFloor} reducedMotion={view.motion === 'reduced'} calm={Boolean(rescue)} />
+      {cargoStage || rescue || (shortMap && view.shaftMode === 'status') ? null : (
         <ShaftMap
           box={shaftBox}
           elevator={elevator}
@@ -128,11 +151,8 @@ export function GameScreen({ session, reportRequest = 0 }: { session: Floor15Ses
           onSelect={onShaft}
         />
       )}
-      {view.stage === 'cargo' && view.task?.cargo ? (
-        <CargoBay box={cargoBox} cargo={view.task.cargo} showMeter={view.shaftMode === 'numberLine'} onLoad={director.loadCrate} onUnload={director.unloadCrate} />
-      ) : null}
       <View style={[styles.cabinHud, { left: cabin.x, top: cabin.y, width: cabin.width }]} pointerEvents="box-none">
-        {cabin.width < 400 || (cargoStage && cargoBox.hideStatus) ? null : (
+        {shortMap || cabin.width < 400 || (cargoStage && cargoBox.hideStatus) ? null : (
           <MissionStatus
             objective={view.objective}
             progress={view.progress}
@@ -144,7 +164,7 @@ export function GameScreen({ session, reportRequest = 0 }: { session: Floor15Ses
           <IconButton label="Settings" glyph="⚙" onPress={() => setSettingsOpen(true)} />
         </View>
       </View>
-      <ButtonPanel
+      {!view.overlay && <ButtonPanel
         box={layout.panel}
         button={layout.button}
         gap={layout.gap}
@@ -153,24 +173,30 @@ export function GameScreen({ session, reportRequest = 0 }: { session: Floor15Ses
         currentFloor={elevator.phase === 'idleOpen' || elevator.phase === 'idleClosed' ? elevator.floor : null}
         highlights={view.highlights}
         disabledFloors={elevator.disabledFloors}
+        cargo={Boolean(cargoStage)}
+        dockHeight={dockHeight}
+        wake={view.power === 'off'}
         locked={view.power === 'off' || Boolean(rescue)}
         reducedMotion={view.motion === 'reduced'}
         onFloor={onFloor}
         onDoorOpen={onDoorOpen}
         onDoorClose={onDoorClose}
-      />
+      />}
+      {view.stage === 'cargo' && view.task?.cargo ? (
+        <CargoBay box={cargoBox} cargo={view.task.cargo} showMeter={view.shaftMode === 'numberLine'} onLoad={director.loadCrate} onUnload={director.unloadCrate} />
+      ) : null}
       {rescue ? <RescueBoard box={rescueBox} rescue={rescue} disabled={view.saving} onTap={director.rescueTap} /> : null}
-      <Lifty box={layout.lifty} mood={view.lifty.mood} line={view.lifty.line} reducedMotion={view.motion === 'reduced'}>
+      <Lifty box={layout.lifty} speech={speech} onReplay={voice && output !== 'muted' ? narrate : undefined} mood={view.lifty.mood} line={view.lifty.line} reducedMotion={view.motion === 'reduced'}>
         {view.help ? <HelpButton label={view.help.label} offered={view.help.offered} disabled={helpDisabled} still={view.motion === 'reduced'} onPress={director.requestHelp} /> : null}
       </Lifty>
-      {view.stage === 'complete' && view.power === 'on' ? (
+      {view.stage === 'complete' && view.power === 'on' && !shortMap ? (
         <View
           pointerEvents="none"
           style={[
             styles.online,
             {
               left: cabin.x,
-              top: cabin.y + cabin.height * 0.34,
+              top: cabin.y + cabin.height * 0.81,
               width: cabin.width,
             },
           ]}
@@ -180,7 +206,7 @@ export function GameScreen({ session, reportRequest = 0 }: { session: Floor15Ses
           </Text>
         </View>
       ) : null}
-      {view.overlay ? <CompletionCard title={view.overlay.title} lines={view.overlay.lines} onFreeRide={director.freeRide} onPlayAgain={() => void director.playAgain()} /> : null}
+      {view.overlay ? <CompletionCard box={layout.panel} title={view.overlay.title} lines={view.overlay.lines} onFreeRide={director.freeRide} onPlayAgain={() => void director.playAgain()} /> : null}
       {view.maintenanceUnlocked && view.stage === 'freeRide' ? <MaintenanceReadout elevatorPhase={elevator.phase} direction={elevator.direction} floor={elevator.indicator} box={cabin} /> : null}
       <SettingsSheet
         visible={settingsOpen}

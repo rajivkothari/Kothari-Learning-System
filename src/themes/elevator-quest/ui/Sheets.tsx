@@ -76,7 +76,7 @@ export function SettingsSheet(p: SettingsSheetProps) {
               </Pressable>
             </View>
           </View>
-          <Text style={styles.note}>Sound is never needed to play. Everything the lift says also appears on screen.</Text>
+          <Text style={styles.note}>Tap Lifty to replay a voice cue. Read the task below the lift for the exact numbers.</Text>
           <View style={styles.footer}>
             {p.playtest ? (
               <Pressable onPress={p.onPlaytest} style={styles.secondary} accessibilityRole="button">

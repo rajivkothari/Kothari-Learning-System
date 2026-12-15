@@ -163,7 +163,42 @@ function contact(seed, freq, seconds = 0.04) {
   return add(add(n, tick, 1.0), body, 0.35);
 }
 
+// Felt mallet on a tuned bar. Upper modes damp faster than the body.
+// Two quiet early reflections place all the instruments in the same cabin.
+function strike(x, at, hz, gain, decay = 0.23) {
+  const duration = decay * 5;
+  const bar = buffer(duration);
+  for (const [ratio, level, sustain] of [[1, 1, 1], [1.003, 0.32, 0.85], [2.01, 0.23, 0.5], [3.94, 0.09, 0.19]]) {
+    add(bar, tone(duration, () => hz * ratio, attackDecay(0.007, decay * sustain)), level);
+  }
+  edges(bar, 2, 30);
+  add(x, bar, gain, at);
+  add(x, bar, gain * 0.12, at + 0.043);
+  add(x, bar, gain * 0.07, at + 0.079);
+}
+
+function phrase(seconds, notes, peak, decay) {
+  const x = buffer(seconds);
+  for (const [at, hz, level = 1] of notes) strike(x, at, hz, level, decay);
+  return normalize(edges(x, 2, 65), peak);
+}
+
+function crate(loading) {
+  const x = buffer(0.37);
+  add(x, contact(48, 950), 0.65);
+  add(x, envelope(lowpassN(noise(x.length, 39), 1150, 2), expDecay(0.042)), 0.6);
+  strike(x, 0.01, loading ? 220 : 330, 0.45, 0.058);
+  strike(x, 0.074, loading ? 330 : 220, 0.33, 0.052);
+  return normalize(edges(x), -9);
+}
+
 const SOUNDS = {
+  'crate-in': { purpose: 'Wooden double knock rising as a crate rolls aboard.', make: () => crate(true) },
+  'crate-out': { purpose: 'Falling double knock as a crate rolls off.', make: () => crate(false) },
+  'clue': {
+    purpose: 'Two soft notes when Lifty reveals a clue.',
+    make: () => phrase(0.76, [[0, 440], [0.115, 659.25, 0.78]], -12, 0.16),
+  },
   'button-click': {
     purpose: 'Floor and door button: mechanical press, then a softer release.',
     make: () => {
@@ -175,16 +210,16 @@ const SOUNDS = {
   },
   'button-confirm': {
     purpose: 'Call registered: a short, quiet confirmation tone as the button lights.',
-    make: () => normalize(edges(add(tone(0.16, () => 1175, attackDecay(0.004, 0.05)), tone(0.16, () => 2350, attackDecay(0.004, 0.03)), 0.15)), -14),
+    make: () => phrase(0.32, [[0, 660], [0.018, 990, 0.22]], -12, 0.065),
   },
   'door-motor-loop': {
     purpose: 'Door operator motor while the doors move (loop).',
     loop: true,
     make: () => {
       const s = 1.05;
-      const hum = add(tone(s, () => 100, () => 1), tone(s, () => 200, () => 1), 0.4);
+      const hum = add(tone(s, () => 110, () => 0.65), tone(s, () => 220, () => 0.6), 0.4);
       const whir = lowpassN(bandpass(noise(hum.length, 21), 520, 3), 1100);
-      const x = add(add(buffer(s), hum, 0.5), whir, 0.6);
+      const x = add(add(buffer(s), hum, 0.5), whir, 1.6);
       return normalize(seamless(x, 0.05), -10);
     },
   },
@@ -227,7 +262,10 @@ const SOUNDS = {
       add(x, tone(s, () => 110, () => 1), 0.45);
       add(x, tone(s, () => 220, () => 1), 0.18);
       add(x, tone(s, () => 330, () => 1), 0.07);
-      add(x, lowpassN(noise(x.length, 61), 220), 3.5);
+      add(x, lowpassN(noise(x.length, 61), 290), 2.5);
+      for (const at of [0.18, 0.25, 1.18, 1.25]) {
+        add(x, tone(0.18, () => 165, attackDecay(0.008, 0.035)), 0.17, at);
+      }
       add(x, lowpassN(bandpass(noise(x.length, 62), 1400, 1.5), 2200, 2), 0.04);
       return normalize(seamless(x, 0.05), -12);
     },
@@ -254,32 +292,25 @@ const SOUNDS = {
     },
   },
   'arrival-chime': {
-    purpose: 'Arrival signal: a single struck-bell "ding".',
-    make: () => {
-      const s = 1.7;
-      const f = 1318.5; // E6
-      const partials = [
-        [1, 1, 0.55],
-        [2.0, 0.35, 0.3],
-        [2.76, 0.22, 0.2],
-        [5.4, 0.08, 0.08],
-      ];
-      const x = buffer(s);
-      for (const [ratio, amp, tau] of partials) add(x, tone(s, () => f * ratio, attackDecay(0.002, tau * 1.6)), amp);
-      return normalize(edges(x, 1, 80), -6);
-    },
+    purpose: 'Arrival signal: sustained E5 bell with a low octave.',
+    make: () => phrase(1.7, [[0, 659.25], [0.008, 329.63, 0.45]], -8, 0.43),
   },
   'ambient-machinery': {
-    purpose: 'Very quiet machine-room bed under the scene (loop).',
+    purpose: 'Air moving past the car under a slow, four-chord electric piano loop.',
     loop: true,
     make: () => {
-      const s = 4.05;
-      const x = buffer(s);
-      add(x, tone(s, () => 50, () => 1), 0.3);
-      add(x, tone(s, () => 100, () => 1), 0.08);
-      add(x, lowpassN(noise(x.length, 91), 140), 5);
-      add(x, lowpassN(bandpass(noise(x.length, 92), 900, 2), 1500, 2), 0.03);
-      return normalize(seamless(x, 0.05), -18);
+      const x = buffer(24.5);
+      add(x, lowpassN(noise(x.length, 91), 270), 0.75);
+      const chords = [[146.83, 220, 329.63], [123.47, 185, 293.66], [98, 146.83, 246.94], [110, 164.81, 293.66]];
+      chords.forEach((chord, i) => {
+        chord.forEach((hz, j) => {
+          const pad = tone(6, () => hz, t => Math.sin(Math.PI * t / 6) ** 2);
+          add(x, pad, 0.22 - j * 0.045, i * 6 + 0.5);
+        });
+        strike(x, i * 6 + 1.1, chord[1] * 2, 0.19, 0.79);
+        strike(x, i * 6 + 3.35, chord[2] * 2, 0.12, 0.58);
+      });
+      return normalize(seamless(x, 0.5), -13);
     },
   },
   'overload-tone': {
@@ -304,16 +335,11 @@ const SOUNDS = {
     },
   },
   completion: {
-    purpose: 'Mission complete: a short, warm three-bell cue.',
-    make: () => {
-      const s = 1.9;
-      const x = buffer(s);
-      [523.25, 659.25, 783.99].forEach((f, i) => {
-        add(x, tone(s, () => f, attackDecay(0.004, 0.6)), 0.6, i * 0.14);
-        add(x, tone(s, () => f * 2, attackDecay(0.004, 0.25)), 0.15, i * 0.14);
-      });
-      return normalize(edges(x, 1, 80), -8);
-    },
+    purpose: 'Mission complete: a rising D major cadence with a low answering chord.',
+    make: () => phrase(2.65, [
+      [0, 293.66], [0.16, 440], [0.32, 554.37], [0.56, 659.25],
+      [0.88, 146.83, 0.85], [0.9, 369.99, 0.62], [0.92, 440, 0.55], [0.95, 587.33],
+    ], -8, 0.45),
   },
 };
 

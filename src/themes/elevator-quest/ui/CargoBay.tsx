@@ -23,16 +23,18 @@ export const CargoBay = memo(function CargoBay({ box, cargo, showMeter, onLoad, 
   const onDock = cargo.waiting - cargo.loaded;
   const L = cargoLayout(box, { onDock, inCar: cargo.aboard + cargo.loaded }, showMeter);
   const size = L.crate;
+  const bayHeight = Math.min(box.height, SIDE_HEADER + SIDE_PAD * 2 + 6 + Math.max(3, Math.ceil((cargo.waiting + cargo.aboard) / L.car.perRow)) * (size + CRATE_GAP));
   const status =
     cargo.status === 'overload' ? { text: 'OVERLOAD', color: eq.warning } : cargo.status === 'accepted' ? { text: 'LOAD OK', color: eq.ok } : cargo.status === 'underload' ? { text: 'ROOM LEFT', color: eq.clue } : null;
   return (
-    <View style={[styles.box, { left: box.x, top: box.y, width: box.width, height: box.height }]}>
+    <View style={[styles.box, { left: box.x, top: box.y + box.height - bayHeight, width: box.width, height: bayHeight }]}>
       <View style={[styles.side, { width: L.dock.width }]} accessibilityLabel={`Loading dock: ${onDock} crates`}>
         <View style={styles.header}>
           <Text allowFontScaling={false} style={styles.sideTitle}>
-            DOCK
+            DOCK · {onDock}
           </Text>
         </View>
+        {status && L.car.width < 255 ? <Text style={[styles.statusText, { position: 'absolute', left: 8, top: 24, fontSize: 10, color: status.color }]}>{status.text}</Text> : null}
         <Grid side={L.dock}>
           {Array.from({ length: onDock }, (_, i) => (
             <Crate key={`d${i}`} size={size} tone="cargo" dragToward={1} scrolling={L.dock.scroll} onMove={onLoad} label="Load crate" />
@@ -46,7 +48,7 @@ export const CargoBay = memo(function CargoBay({ box, cargo, showMeter, onLoad, 
               MAX {cargo.capacity} UNITS
             </Text>
           </View>
-          {status ? (
+          {status && L.car.width >= 255 ? (
             <View style={[styles.status, { borderColor: status.color }]}>
               <Text allowFontScaling={false} style={[styles.statusText, { color: status.color }]}>
                 {status.text}
@@ -120,6 +122,7 @@ function Crate({ size, tone, dragToward, scrolling, onMove, label }: { size: num
   return (
     <GestureDetector gesture={Gesture.Exclusive(pan, tap)}>
       <Animated.View accessible accessibilityRole="button" accessibilityLabel={label} accessibilityActions={[{ name: 'activate' }]} onAccessibilityAction={onMove} style={[styles.crate, { width: size, height: size }, tone === 'loaded' ? styles.loaded : styles.cargo, style]}>
+        <View style={styles.brace} />
         <View style={[styles.crateSlatH, { top: size / 2 - 2 }]} />
         <View style={[styles.crateSlatV, { left: size / 2 - 2 }]} />
       </Animated.View>
@@ -147,8 +150,9 @@ const styles = StyleSheet.create({
   sideTitle: { ...UI(0.8), color: eq.textDim },
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: CRATE_GAP },
   crate: { borderRadius: 6, alignItems: 'center', justifyContent: 'center' },
-  cargo: { backgroundColor: '#8A5A2B', borderWidth: 2, borderColor: '#B98245' },
+  cargo: { backgroundColor: '#965727', borderWidth: 3, borderColor: '#DA914A', borderTopColor: eq.amberSoft, borderBottomWidth: 6 },
   loaded: { backgroundColor: '#A8722F', borderWidth: 2, borderColor: eq.amberSoft },
+  brace: { position: 'absolute', width: '96%', height: 7, transform: [{ rotate: '-45deg' }], backgroundColor: eq.amberSoft, opacity: 0.55 },
   crateSlatH: { position: 'absolute', left: 6, right: 6, height: 4, backgroundColor: 'rgba(0,0,0,0.25)' },
   crateSlatV: { position: 'absolute', top: 6, bottom: 6, width: 4, backgroundColor: 'rgba(0,0,0,0.25)' },
   aboard: { backgroundColor: eq.steel, borderWidth: 2, borderColor: eq.steelLight },

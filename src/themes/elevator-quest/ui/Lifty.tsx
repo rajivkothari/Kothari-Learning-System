@@ -27,7 +27,8 @@ const metal = celBands(T.palette.metal, T);
 export const Lifty = memo(function Lifty({ box, mood, line, reducedMotion = false, children }: LiftyProps) {
   // Narrow strips give the words the room: Lifty's figure shrinks first, never the text.
   const narrow = box.width < 560;
-  const size = Math.round(Math.min(96, box.height - 12, box.width * (narrow ? 0.14 : 0.2)));
+  const long = line.length > 100 || (box.width < 660 && line.length > 76);
+  const size = Math.round(Math.min(96, box.height - 12, box.width * (narrow ? 0.12 : long ? 0.1 : 0.2)));
   return (
     <View style={[styles.box, { left: box.x, top: box.y, width: box.width, height: box.height }]}>
       <View accessible accessibilityLabel={LIFTY_A11Y[mood]} style={{ width: size, height: size }}>
@@ -37,7 +38,7 @@ export const Lifty = memo(function Lifty({ box, mood, line, reducedMotion = fals
         <Text style={styles.name} allowFontScaling={false}>
           LIFTY
         </Text>
-        <Text style={[styles.line, narrow && styles.lineNarrow]} accessibilityLiveRegion="polite" numberOfLines={6} adjustsFontSizeToFit minimumFontScale={0.75}>
+        <Text style={[styles.line, (narrow || long) && styles.lineNarrow]} accessibilityLiveRegion="polite" numberOfLines={8} adjustsFontSizeToFit minimumFontScale={0.75}>
           {line}
         </Text>
       </View>
@@ -83,8 +84,8 @@ export const LiftyFigure = memo(function LiftyFigure({ size, mood, reducedMotion
       <Circle cx={head.x + head.w * 0.78} cy={head.y - s * 0.08} r={s * 0.03} color={pose.accent} />
 
       {/* Body: three flat bands and a selective edge. */}
-      <RoundedRect x={body.x} y={body.y} width={body.w} height={body.h} r={s * 0.06} color={metal.base} />
-      <Rect x={body.x + body.w * 0.62} y={body.y + 4} width={body.w * 0.38 - 4} height={body.h - 8} color={metal.shadow} />
+      <RoundedRect x={body.x} y={body.y} width={body.w} height={body.h} r={s * 0.06} color={eq.amber} />
+      <Rect x={body.x + body.w * 0.62} y={body.y + 4} width={body.w * 0.38 - 4} height={body.h - 8} color={eq.amberDim} />
       <Rect x={body.x + 4} y={body.y + 4} width={body.w * 0.14} height={body.h * 0.5} color={metal.light} opacity={0.7} />
       <RoundedRect x={body.x} y={body.y} width={body.w} height={body.h} r={s * 0.06} color={metal.edge} style="stroke" strokeWidth={2} />
       {/* Status lamps and a tool clip. */}
@@ -104,8 +105,8 @@ export const LiftyFigure = memo(function LiftyFigure({ size, mood, reducedMotion
 
       {/* Head: housing and the digital display. */}
       <Group transform={[{ rotate: (pose.tiltDeg * Math.PI) / 180 }]} origin={vec(head.x + head.w / 2, head.y + head.h)}>
-        <RoundedRect x={head.x} y={head.y} width={head.w} height={head.h} r={s * 0.07} color={metal.base} />
-        <Rect x={head.x + 4} y={head.y + 3} width={head.w - 8} height={s * 0.03} color={metal.light} opacity={0.8} />
+        <RoundedRect x={head.x} y={head.y} width={head.w} height={head.h} r={s * 0.07} color={eq.amber} />
+        <Rect x={head.x + 4} y={head.y + 3} width={head.w - 8} height={s * 0.03} color={eq.amberSoft} opacity={0.9} />
         <RoundedRect x={head.x} y={head.y} width={head.w} height={head.h} r={s * 0.07} color={metal.edge} style="stroke" strokeWidth={2} />
         <RoundedRect x={screen.x} y={screen.y} width={screen.w} height={screen.h} r={s * 0.04} color="#04070C" />
         <Glyph glyph={pose.glyph} color={pose.accent} r={screen} s={s} />
@@ -141,7 +142,7 @@ function Glyph({ glyph, color, r, s }: { glyph: DisplayGlyph; color: string; r: 
 }
 
 const styles = StyleSheet.create({
-  box: { position: 'absolute', flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 10, borderRadius: 16, backgroundColor: eq.charcoalLight, borderWidth: 1.5, borderColor: eq.steelEdge },
+  box: { position: 'absolute', flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 10, borderRadius: 16, backgroundColor: eq.deepBlue, borderWidth: 1.5, borderColor: eq.navyLight },
   bubble: { flex: 1, justifyContent: 'center' },
   name: { ...UI(0.75), color: eq.cyan },
   line: { ...READING(), color: eq.text },

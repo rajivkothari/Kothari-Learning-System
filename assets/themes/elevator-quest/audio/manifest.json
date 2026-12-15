@@ -7,6 +7,39 @@
     "sampleRate": 22050
   },
   "assets": {
+    "crate-in": {
+      "file": "crate-in.wav",
+      "purpose": "Wooden double knock rising as a crate rolls aboard.",
+      "loop": false,
+      "durationMs": 370,
+      "source": "Synthesized procedurally by scripts/generate-elevator-audio.js (oscillators and seeded noise). No recordings or third-party samples.",
+      "license": "Project-original. Generated in this repository; no third-party rights.",
+      "authentic": false,
+      "prototype": true,
+      "replace": true
+    },
+    "crate-out": {
+      "file": "crate-out.wav",
+      "purpose": "Falling double knock as a crate rolls off.",
+      "loop": false,
+      "durationMs": 370,
+      "source": "Synthesized procedurally by scripts/generate-elevator-audio.js (oscillators and seeded noise). No recordings or third-party samples.",
+      "license": "Project-original. Generated in this repository; no third-party rights.",
+      "authentic": false,
+      "prototype": true,
+      "replace": true
+    },
+    "clue": {
+      "file": "clue.wav",
+      "purpose": "Two soft notes when Lifty reveals a clue.",
+      "loop": false,
+      "durationMs": 760,
+      "source": "Synthesized procedurally by scripts/generate-elevator-audio.js (oscillators and seeded noise). No recordings or third-party samples.",
+      "license": "Project-original. Generated in this repository; no third-party rights.",
+      "authentic": false,
+      "prototype": true,
+      "replace": true
+    },
     "button-click": {
       "file": "button-click.wav",
       "purpose": "Floor and door button: mechanical press, then a softer release.",
@@ -22,7 +55,7 @@
       "file": "button-confirm.wav",
       "purpose": "Call registered: a short, quiet confirmation tone as the button lights.",
       "loop": false,
-      "durationMs": 160,
+      "durationMs": 320,
       "source": "Synthesized procedurally by scripts/generate-elevator-audio.js (oscillators and seeded noise). No recordings or third-party samples.",
       "license": "Project-original. Generated in this repository; no third-party rights.",
       "authentic": false,
@@ -108,7 +141,7 @@
     },
     "arrival-chime": {
       "file": "arrival-chime.wav",
-      "purpose": "Arrival signal: a single struck-bell \"ding\".",
+      "purpose": "Arrival signal: sustained E5 bell with a low octave.",
       "loop": false,
       "durationMs": 1700,
       "source": "Synthesized procedurally by scripts/generate-elevator-audio.js (oscillators and seeded noise). No recordings or third-party samples.",
@@ -119,9 +152,9 @@
     },
     "ambient-machinery": {
       "file": "ambient-machinery.wav",
-      "purpose": "Very quiet machine-room bed under the scene (loop).",
+      "purpose": "Air moving past the car under a slow, four-chord electric piano loop.",
       "loop": true,
-      "durationMs": 4000,
+      "durationMs": 24000,
       "source": "Synthesized procedurally by scripts/generate-elevator-audio.js (oscillators and seeded noise). No recordings or third-party samples.",
       "license": "Project-original. Generated in this repository; no third-party rights.",
       "authentic": false,
@@ -152,9 +185,9 @@
     },
     "completion": {
       "file": "completion.wav",
-      "purpose": "Mission complete: a short, warm three-bell cue.",
+      "purpose": "Mission complete: a rising D major cadence with a low answering chord.",
       "loop": false,
-      "durationMs": 1900,
+      "durationMs": 2650,
       "source": "Synthesized procedurally by scripts/generate-elevator-audio.js (oscillators and seeded noise). No recordings or third-party samples.",
       "license": "Project-original. Generated in this repository; no third-party rights.",
       "authentic": false,

@@ -129,6 +129,17 @@ describe('sound assets', () => {
     }
   });
 
+  it('keeps headroom in every rendered sound and smooth joins on loops', () => {
+    for (const entry of Object.values(assets)) {
+      const wav = fs.readFileSync(path.join(dir, entry.file));
+      let peak = 0;
+      for (let i = 44; i < wav.length; i += 2) peak = Math.max(peak, Math.abs(wav.readInt16LE(i)));
+      expect(peak).toBeGreaterThan(1000);
+      expect(peak).toBeLessThan(22000);
+      if (entry.loop) expect(Math.abs(wav.readInt16LE(44) - wav.readInt16LE(wav.length - 2))).toBeLessThan(800);
+    }
+  });
+
   it('the native asset map covers exactly the manifest', () => {
     const map = fs.readFileSync(path.join(__dirname, 'assets.ts'), 'utf8');
     const keys = [...map.matchAll(/'([a-z-]+)': require\(/g)].map((m) => m[1]).sort();

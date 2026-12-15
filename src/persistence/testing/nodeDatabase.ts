@@ -14,8 +14,20 @@ export interface FaultPlan {
   failBefore?: (sql: string, params: readonly SqlValue[]) => boolean;
 }
 
+// Windows locks SQLite files until every connection closes, including
+// connections left open by tests simulating a restart.
+const handles = new Map<string, Set<DatabaseSyncType>>();
+
+export function closeTestConnections(file: string) {
+  for (const db of handles.get(file) ?? []) db.close();
+  handles.delete(file);
+}
+
 export function openNodeDatabase(file: string, faults: FaultPlan = {}): SqlDatabase {
   const db: DatabaseSyncType = new DatabaseSync(file);
+  const open = handles.get(file) ?? new Set<DatabaseSyncType>();
+  open.add(db);
+  handles.set(file, open);
   for (const pragma of CONNECTION_PRAGMAS) db.exec(pragma);
   let inTransaction = false;
 
@@ -59,6 +71,10 @@ export function openNodeDatabase(file: string, faults: FaultPlan = {}): SqlDatab
         inTransaction = false;
       }
     },
-    close: async () => db.close(),
+    close: async () => {
+      db.close();
+      open.delete(db);
+      if (!open.size) handles.delete(file);
+    },
   };
 }

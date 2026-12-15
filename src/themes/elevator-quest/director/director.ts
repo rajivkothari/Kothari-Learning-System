@@ -944,6 +944,7 @@ export function createFloor15Director(deps: DirectorDeps): Director {
               // The counting strategy shows how to START counting (at most two floors), never the stop.
               countAlong: kind === 'countStrategy' && move ? { from: move.start, direction: move.direction, steps: Math.min(2, move.change - 1) } : view.countAlong,
             });
+            audioExtra({ at: clock.now(), action: 'play', slot: 'clue' });
             say(helpLine(kind, move, cargo, revealed), 'helping');
           },
           () => {
@@ -963,7 +964,7 @@ export function createFloor15Director(deps: DirectorDeps): Director {
       if (view.stage !== 'cargo' || !task?.cargo || view.saving || task.cargo.status === 'accepted') return;
       if (task.cargo.loaded >= task.cargo.waiting) return;
       set({ task: { ...task, cargo: { ...task.cargo, loaded: task.cargo.loaded + 1, status: 'loading' } } });
-      audioExtra({ at: clock.now(), action: 'play', slot: 'doorOpened' });
+      audioExtra({ at: clock.now(), action: 'play', slot: 'crateIn' });
       log('cargo.load', { loaded: task.cargo.loaded + 1 });
     },
 
@@ -971,7 +972,7 @@ export function createFloor15Director(deps: DirectorDeps): Director {
       const task = view.task;
       if (view.stage !== 'cargo' || !task?.cargo || view.saving || task.cargo.status === 'accepted' || task.cargo.loaded === 0) return;
       set({ task: { ...task, cargo: { ...task.cargo, loaded: task.cargo.loaded - 1, status: 'loading' } } });
-      audioExtra({ at: clock.now(), action: 'play', slot: 'doorOpened' });
+      audioExtra({ at: clock.now(), action: 'play', slot: 'crateOut' });
       log('cargo.unload', { loaded: task.cargo.loaded - 1 });
     },
 

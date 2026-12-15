@@ -55,7 +55,7 @@ export const FloorButton = memo(function FloorButton({ label, size, lit, current
   }));
   const lampStyle = useAnimatedStyle(() => ({ opacity: lamp.get() }));
 
-  const r = size * 0.24;
+  const r = size * 0.5;
   const inset = Math.max(6, Math.round(size * 0.1));
   const face = size - inset * 2;
   return (
@@ -72,11 +72,11 @@ export const FloorButton = memo(function FloorButton({ label, size, lit, current
       >
         {look.clueRing ? <View pointerEvents="none" style={[styles.clue, { borderRadius: r + 5, borderColor: look.clueRing, borderWidth: T.state.clue.widthPx }]} /> : null}
         {/* Cel light band on the bezel's top edge (key light from above). */}
-        <View pointerEvents="none" style={[styles.bezelLight, { borderTopLeftRadius: r, borderTopRightRadius: r, backgroundColor: look.bezelLight }]} />
+        <View pointerEvents="none" style={[styles.bezelLight, { borderRadius: r, backgroundColor: look.bezelLight }]} />
         {/* Lamp ring behind the face. */}
-        <Animated.View pointerEvents="none" style={[styles.lamp, { top: inset - 3, left: inset - 3, width: face + 6, height: face + 6, borderRadius: r * 0.8, backgroundColor: look.lampColor }, lampStyle]} />
-        <Animated.View style={[styles.face, { width: face, height: face, borderRadius: r * 0.7, backgroundColor: look.face, borderColor: look.rim }, faceStyle]}>
-          <View pointerEvents="none" style={[styles.faceShade, { borderBottomLeftRadius: r * 0.7, borderBottomRightRadius: r * 0.7, backgroundColor: look.faceShade }]} />
+        <Animated.View pointerEvents="none" style={[styles.lamp, { width: face + 6, height: face + 6, borderRadius: face / 2 + 3, backgroundColor: look.lampColor }, lampStyle]} />
+        <Animated.View style={[styles.face, { width: face, height: face, borderRadius: face / 2, backgroundColor: look.face, borderColor: look.rim }, faceStyle]}>
+          <View pointerEvents="none" style={[styles.faceShade, { borderBottomLeftRadius: face / 2, borderBottomRightRadius: face / 2, backgroundColor: look.faceShade }]} />
           {look.positionLamp ? <View pointerEvents="none" style={[styles.position, { top: face * 0.12 }]} /> : null}
           <Text allowFontScaling={false} style={[styles.label, { fontSize: Math.round(size * 0.38), color: look.label }]}>
             {label}
@@ -89,11 +89,11 @@ export const FloorButton = memo(function FloorButton({ label, size, lit, current
 
 const styles = StyleSheet.create({
   bezel: { alignItems: 'center', justifyContent: 'center', borderWidth: 1.5 },
-  bezelLight: { position: 'absolute', left: 0, right: 0, top: 0, height: '22%', opacity: 0.6 },
+  bezelLight: { position: 'absolute', left: 0, right: 0, top: 0, bottom: 3, opacity: 0.72 },
   clue: { position: 'absolute', top: -7, left: -7, right: -7, bottom: -7 },
   lamp: { position: 'absolute' },
   face: { alignItems: 'center', justifyContent: 'center', borderWidth: 1.5, overflow: 'hidden' },
-  faceShade: { position: 'absolute', left: 0, right: 0, bottom: 0, height: '30%' },
+  faceShade: { position: 'absolute', left: 0, right: 0, bottom: 0, height: '16%' },
   position: { position: 'absolute', width: 14, height: 4, borderRadius: 2, backgroundColor: eq.coolWhite },
   label: {
     fontWeight: '800',

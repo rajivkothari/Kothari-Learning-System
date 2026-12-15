@@ -19,6 +19,9 @@ export interface ButtonPanelProps {
   currentFloor: number | null;
   highlights: readonly number[];
   disabledFloors: readonly number[];
+  wake: boolean;
+  cargo?: boolean;
+  dockHeight?: number;
   locked: boolean;
   reducedMotion: boolean;
   onFloor: (floor: number) => void;
@@ -34,11 +37,11 @@ export const ButtonPanel = memo(function ButtonPanel(p: ButtonPanelProps) {
     <View style={[styles.plate, { left: p.box.x, top: p.box.y, width: p.box.width, height: p.box.height }]} accessibilityLabel="Elevator control panel">
       {/* Panel housing: a steel plate in flat cel bands, brushed hairlines, fixing screws. */}
       <Canvas style={StyleSheet.absoluteFill} pointerEvents="none">
-        <RoundedRect x={0} y={0} width={p.box.width} height={p.box.height} r={18} color={eq.steel} />
-        <Rect x={p.box.width * 0.62} y={0} width={p.box.width * 0.38} height={p.box.height} color={eq.steelDark} opacity={0.55} />
+        <RoundedRect x={0} y={0} width={p.box.width} height={p.box.height} r={18} color={eq.charcoalLight} />
+        <Rect x={0} y={0} width={p.box.width} height={pad + PANEL_HEADER + 4} color={eq.deepBlueLight} />
         <RoundedRect x={0} y={0} width={p.box.width} height={6} r={3} color={eq.steelLight} />
         {hairlines.map((y) => (
-          <Line key={y} p1={vec(10, y)} p2={vec(p.box.width - 10, y)} color="rgba(255,255,255,0.03)" strokeWidth={1} />
+          <Line key={y} p1={vec(10, y)} p2={vec(p.box.width - 10, y)} color={eq.glass} opacity={0.025} strokeWidth={1} />
         ))}
         {[
           [12, 12],
@@ -56,7 +59,7 @@ export const ButtonPanel = memo(function ButtonPanel(p: ButtonPanelProps) {
         </Text>
       </View>
       <View style={{ paddingHorizontal: pad, gap: p.gap }}>
-        {rows.map((row) => (
+        {p.dockHeight ? <View style={{ height: p.dockHeight }} /> : rows.map((row) => (
           <View key={row[0]} style={[styles.row, { gap: p.gap }]}>
             {row.map((floor) => (
               <FloorButton
@@ -74,16 +77,16 @@ export const ButtonPanel = memo(function ButtonPanel(p: ButtonPanelProps) {
             ))}
           </View>
         ))}
-        <View style={[styles.row, styles.doorRow, { gap: p.gap, marginTop: p.gap }]}>
-          <DoorButton kind="open" size={p.button} onPress={p.onDoorOpen} />
-          <DoorButton kind="close" size={p.button} onPress={p.onDoorClose} />
+        <View style={[styles.row, styles.doorRow, { gap: p.gap, marginTop: p.dockHeight ? 0 : p.gap }]}>
+          <DoorButton kind="open" wake={p.wake} size={p.button} onPress={p.onDoorOpen} />
+          <DoorButton kind="close" wake={p.cargo} size={p.button} onPress={p.onDoorClose} />
         </View>
       </View>
     </View>
   );
 });
 
-function DoorButton({ kind, size, onPress }: { kind: 'open' | 'close'; size: number; onPress: () => void }) {
+function DoorButton({ kind, size, wake, onPress }: { wake?: boolean; kind: 'open' | 'close'; size: number; onPress: () => void }) {
   const pressed = useSharedValue(0);
   const tap = Gesture.Tap()
     .maxDuration(60_000)
@@ -103,8 +106,8 @@ function DoorButton({ kind, size, onPress }: { kind: 'open' | 'close'; size: num
   const arrow = (dir: 'left' | 'right') => <View style={[styles.arrow, dir === 'left' ? styles.arrowLeft : styles.arrowRight]} />;
   return (
     <GestureDetector gesture={tap}>
-      <View accessible accessibilityRole="button" accessibilityLabel={label} accessibilityActions={[{ name: 'activate' }]} onAccessibilityAction={onPress} style={[styles.doorBezel, { minWidth: size * 1.35, height: size }]}>
-        <Animated.View style={[styles.doorFace, face]}>
+      <View accessible accessibilityRole="button" accessibilityLabel={label} accessibilityActions={[{ name: 'activate' }]} onAccessibilityAction={onPress} style={[styles.doorBezel, wake && { backgroundColor: eq.amberSoft }, { minWidth: size * 1.35, height: size }]}>
+        <Animated.View style={[styles.doorFace, wake && { backgroundColor: eq.amberDim, borderColor: eq.amber, borderWidth: 3 }, face]}>
           <View style={styles.glyph}>
             {kind === 'open' ? arrow('left') : arrow('right')}
             <View style={styles.bar} />
@@ -122,7 +125,7 @@ function DoorButton({ kind, size, onPress }: { kind: 'open' | 'close'; size: num
 const styles = StyleSheet.create({
   plate: { position: 'absolute', borderRadius: 18, overflow: 'hidden' },
   header: { alignItems: 'center', justifyContent: 'center', marginBottom: 8, borderRadius: 6, backgroundColor: eq.recess, borderWidth: 1, borderColor: eq.steelEdge },
-  headerText: { ...UI(0.8), color: eq.textDim },
+  headerText: { ...UI(0.8), color: eq.amberSoft },
   row: { flexDirection: 'row', justifyContent: 'center' },
   doorRow: { justifyContent: 'space-between' },
   doorBezel: { flex: 1, borderRadius: 14, backgroundColor: eq.steel, borderWidth: 1.5, borderColor: eq.steelEdge, padding: 6 },

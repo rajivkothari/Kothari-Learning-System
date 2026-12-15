@@ -8,12 +8,19 @@ import type { DirectorView } from '../director/director';
 import { DISPLAY, READING, UI, eq } from './palette';
 
 export const MissionStatus = memo(function MissionStatus({ objective, progress, compact, onLongPress }: { objective: string; progress: DirectorView['progress']; compact: boolean; onLongPress?: () => void }) {
-  const items = compact ? progress.filter((p) => p.current) : progress;
+  const items = progress.filter((p) => p.current);
   return (
     <Pressable onLongPress={onLongPress} delayLongPress={2000} accessibilityLabel={`${objective}. ${progress.filter((p) => p.done).length} of ${progress.length} done`} style={styles.status}>
       <Text allowFontScaling={false} style={styles.objective}>
         {objective}
       </Text>
+      {!compact && (
+        <View style={{ flexDirection: 'row', gap: 4, marginVertical: 5 }}>
+          {progress.map(step => (
+            <View key={step.stepId} style={{ flex: 1, height: 5, borderRadius: 2, backgroundColor: step.done ? eq.ok : step.current ? eq.amber : eq.steelDark }} />
+          ))}
+        </View>
+      )}
       {items.map((p) => (
         <View key={p.stepId} style={styles.item}>
           <Text allowFontScaling={false} style={[styles.mark, p.done && styles.markDone, p.current && styles.markCurrent]}>
@@ -63,6 +70,10 @@ export function CompletionCard({ title, lines, onFreeRide, onPlayAgain }: { titl
   return (
     <View style={styles.cardWrap} pointerEvents="box-none">
       <View style={styles.card} accessibilityViewIsModal>
+        <View style={styles.medal} accessible={false}>
+          <View style={styles.insignia} />
+          <View style={styles.insignia} />
+        </View>
         <Text style={styles.cardTitle} accessibilityRole="header">
           {title}
         </Text>
@@ -86,13 +97,13 @@ export function CompletionCard({ title, lines, onFreeRide, onPlayAgain }: { titl
 }
 
 const styles = StyleSheet.create({
-  status: { position: 'absolute', left: 12, top: 10, padding: 8, borderRadius: 10, backgroundColor: 'rgba(7,11,18,0.82)', borderWidth: 1, borderColor: eq.steelEdge, maxWidth: 280 },
+  status: { position: 'absolute', left: 12, top: 10, padding: 8, borderRadius: 10, backgroundColor: 'rgba(7,11,18,0.82)', borderWidth: 1, borderColor: eq.steelEdge, maxWidth: 200 },
   objective: { ...UI(0.75), color: eq.amber, marginBottom: 2 },
   item: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   mark: { color: eq.textDim, width: 12, fontSize: 12, fontWeight: '800' },
   markDone: { color: eq.ok },
   markCurrent: { color: eq.amberSoft },
-  itemText: { ...READING(0.62), color: eq.textDim },
+  itemText: { ...READING(0.72), color: eq.textDim },
   itemDone: { color: eq.steelLight },
   itemCurrent: { color: eq.text, fontWeight: '700' },
   help: { minWidth: 88, minHeight: 64, paddingHorizontal: 14, borderRadius: 14, alignItems: 'center', justifyContent: 'center', backgroundColor: eq.deepBlue, borderWidth: 2, shadowColor: eq.clue, shadowRadius: 12, shadowOffset: { width: 0, height: 0 } },
@@ -102,13 +113,15 @@ const styles = StyleSheet.create({
   iconPressed: { opacity: 0.6 },
   iconText: { color: eq.textDim, fontSize: 22 },
   cardWrap: { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(3,6,10,0.55)' },
-  card: { minWidth: 320, maxWidth: 480, padding: 24, borderRadius: 20, backgroundColor: eq.surfaceHigh, borderWidth: 2, borderColor: eq.amber, gap: 12 },
+  card: { width: '94%', maxWidth: 480, padding: 18, borderRadius: 20, backgroundColor: eq.charcoalLight, borderWidth: 2, borderColor: eq.steel, gap: 12 },
+  medal: { alignSelf: 'center', width: 72, height: 72, borderRadius: 36, backgroundColor: eq.deepBlue, borderWidth: 5, borderColor: eq.amber, alignItems: 'center', justifyContent: 'center', paddingTop: 12 },
+  insignia: { width: 20, height: 20, marginTop: -4, borderLeftWidth: 6, borderTopWidth: 6, borderColor: eq.amberSoft, transform: [{ rotate: '45deg' }] },
   cardTitle: { ...DISPLAY(1.1), color: eq.amber, textAlign: 'center' },
   cardLine: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   badge: { width: 18, height: 18, borderRadius: 4, backgroundColor: eq.ok, transform: [{ rotate: '45deg' }] },
-  cardText: { ...UI(1.25), color: eq.text },
+  cardText: { ...UI(1.05), flexShrink: 1, color: eq.text },
   cardButtons: { flexDirection: 'row', gap: 12, marginTop: 8 },
   cardButton: { flex: 1, minHeight: 64, borderRadius: 14, alignItems: 'center', justifyContent: 'center', backgroundColor: eq.steelDark, borderWidth: 1, borderColor: eq.steelLight },
-  primary: { backgroundColor: eq.deepBlueLight, borderColor: eq.clue },
-  cardButtonText: { ...UI(1.05), color: eq.text },
+  primary: { backgroundColor: eq.amberDim, borderColor: eq.amber, borderWidth: 2 },
+  cardButtonText: { ...UI(0.95), textAlign: 'center', color: eq.text },
 });

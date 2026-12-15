@@ -18,7 +18,9 @@ src/themes/elevator-quest/
   audio/profile.ts       semantic sound slots and the prototype sound profile
   audio/cues.ts          simulation events -> audio cues (rate limits, loop ownership)
   audio/mix.ts           normal / quiet / muted gains per category
-  audio/audioEngine.ts   expo-audio playback (the only audio file that touches native)
+  audio/audioEngine.ts   cue pools, loop ownership and fades
+  audio/player.ts        native Expo player
+  audio/player.web.ts    browser player with local handling for interrupted playback
   audio/assets.ts        bundled asset map, kept equal to the manifest by a test
   content/floor15.ts     loads the copy JSON; the copy contract, building constants, template helpers
   director/director.ts   the theme adapter: runtime intents <-> elevator world
@@ -115,6 +117,7 @@ The simulation emits semantic events. `audio/cues.ts` maps them to slots:
 - buttons: `floorButtonPress`, `floorButtonActivate`, `doorButtonPress`
 - doors: `doorMotor` (loop), `doorClosed`, `doorOpened`
 - travel: `motorStart`, `travelLoop` (loop), `deceleration`, `arrivalStop`, `arrivalChime`
+- cargo and help cues from the director include `crateIn`, `crateOut` and `clue`
 - other: `ambientMachinery` (loop), `overloadTone`, `powerRestore`, `completion`
 
 A profile (`audio/profile.ts`) maps each slot to an asset and a gain. A new elevator character (old hydraulic, high-speed tower, futuristic) is a new profile. No game logic changes.
@@ -128,7 +131,7 @@ Rules the cue mapper enforces, all tested:
 
 Mix (`audio/mix.ts`) has five categories: interface, elevator, ambient, dialogue (unused yet) and music.
 - Quiet mode removes the ambient bed, softens machinery and keeps confirmations (click, call registered, chime, overload tone) audible.
-- Mute silences everything.
+- Mute stops active one-shots and fades immediately. The ambient channel carries a 24-second cycle of sustained chords, tuned bars and air noise.
 - Effects volume scales the interface and elevator categories.
 
 Sound is never the only carrier of information. Every line is on screen, the indicator is visible, and the panel shows lit buttons.
@@ -150,9 +153,10 @@ Replacement plan: licensed or self-recorded real elevator audio (CC0 or a purcha
 
 Cel-shaded 2.5D, from the shared design system. ART_DIRECTION.md has the rules, this is what Floor 15 does:
 - Tokens: `src/presentation/design/tokens.ts` (Engineer World palette roles, surfaces, states, type roles, motion with reduced equivalents, parallax, accomplishment sizes). `ui/palette.ts` maps them to the short `eq.*` names.
-- Cabin (`ui/CabinScene.tsx`, geometry in `ui/cabinGeometry.ts`): segmented back-wall panels in three flat bands, cyan side light columns, ceiling light panels, an indicator in a steel bezel, a door frame lit from the key-light side, door leaves with a seam and narrow vision panels, a threshold plate, angled side walls with handrails, one maintenance label. Landing beyond the doors: one of five wall paints, a muted stripe, and the floor number painted as a vector stencil.
+- Cabin (`ui/CabinScene.tsx`, geometry in `ui/cabinGeometry.ts`): segmented back-wall panels in three flat bands, cyan side light columns, ceiling light panels, an indicator in a steel bezel, a door frame lit from the key-light side, door leaves with a seam and narrow vision panels, a threshold plate, angled side walls with handrails, one maintenance label. The landing in `ui/Landing.tsx` frames a suspended stencil sign against a skyline. The horizon drops as the car rises.
 - Parallax: while the car moves, the shaft wall scrolls past the vision panels and reflections slide on the side walls. Zero under Reduced Motion.
 - Panel (`ui/FloorButton.tsx`, `ui/buttonLook.ts`): hardware buttons with bezel, recessed face, engraved number and lamp ring. Selected (amber lamp), current (position lamp), clue (cyan ring outside), disabled, and the serviced fade.
+- The HUD shows the current task and a segmented progress bar. Amber rims identify Door Open at startup and Door Close during loading. In shallow portrait windows, cargo replaces the number keys until the car leaves the dock.
 - Lifty (`ui/Lifty.tsx`, `ui/liftyPose.ts`): compact maintenance robot drawn in Skia, six states as display glyphs and arm poses.
 - Concept Rescue board (`ui/RescueBoard.tsx`, `ui/rescueLayout.ts`): one surface, cyan accent, cells at least 64 pt, vertical floors when they fit.
 - Text: DISPLAY for titles, UI for labels, READING for Lifty and the board (native text, accessible).
